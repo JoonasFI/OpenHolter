@@ -67,6 +67,14 @@ const METHODS_HTML_EN = `
       <li>Frequency-domain measures (LF/HF) are not computed, as they are unreliable lying down and with extra beats.</li>
     </ul>
   </details>
+  <details id="hengitys"><summary>Breathing rate</summary>
+    <ul>
+      <li>The breathing rate is estimated in one-minute windows (every 30 s) from three sources: chest movement from the strap's accelerometer, the swing in R-peak height and the swing in RR intervals (the heart beats faster on breathing in). Each gives its strongest frequency peak in 6–42 /min.</li>
+      <li>An estimate is given when two sources agree or one is very clear. No estimate during movement, around extra beats, or when it is more than 4 /min from the minutes around it.</li>
+      <li><b>Mean, standard deviation and range</b> are computed from the minutes that got an estimate. The range is the 10th–90th percentile.</li>
+      <li><b>Validation</b> (clean test, CEBS, healthy people lying on their back at rest): an estimate for 64 % of minutes, 92 % of estimates within 2 /min of the reference. Accuracy during sleep and with a real H10 has not been measured. No sleep apnoea detection. Full report: <span class="mono">docs/VALIDATION.en.md</span>.</li>
+    </ul>
+  </details>
   <details id="asento"><summary>Body posture</summary>
     <ul>
       <li>Posture is inferred from the direction of gravity in one-second averages of the accelerometer.</li>

@@ -1294,6 +1294,7 @@ class RecordingView {
       this.pollAnalysis(true);
     };
     if (res && res.hrv) this.drawHrv(res);
+    if (res) this.loadRespSummary();
     if (busy) this.pollAnalysis(false);
   }
 
@@ -1362,8 +1363,33 @@ class RecordingView {
             <span class="an-sub">SDNN ${hrv.sdnn_median != null ? Math.round(hrv.sdnn_median) : "–"} ms · ${t("hylätty {0} % väleistä", hrv.rejected_share != null ? dec(hrv.rejected_share * 100, 1) : "–")}</span></div>
           <canvas id="nv-hrv"></canvas>
           <div class="hint">${t("Lisälyönnit ja niiden tauot on poistettu suodattimella (±20 % paikallisesta mediaanista).")}</div>
+          <div class="an-k an-resp-k">${t("Hengitystiheys (1 min)")} ${infoLink("hengitys")}</div>
+          <div id="nv-resp"><div class="hint">${t("Lasketaan…")}</div></div>
         </div>
       </div>`;
+  }
+
+  // breathing rate: computed (and cached) on first request, so it is fetched after the analysis is shown
+  loadRespSummary() {
+    const el = $("#nv-resp"); if (!el) return;
+    if (this._resp) { el.innerHTML = this.respHtml(this._resp); return; }
+    api(`/api/sessions/${encodeURIComponent(this.id)}/respiration`).then((r) => {
+      if (this.dead) return;
+      this._resp = r;
+      const e = $("#nv-resp"); if (e) e.innerHTML = this.respHtml(r);
+    }).catch(() => { const e = $("#nv-resp"); if (e) e.innerHTML = `<div class="hint">–</div>`; });
+  }
+
+  respHtml(r) {
+    const rows = r.rows || [];
+    const v = rows.map((x) => x.rate).filter((x) => x != null);
+    if (!v.length) return `<div class="an-big"><span class="num">–</span></div><div class="hint">${t("Luotettavaa hengitystiheyttä ei saatu.")}</div>`;
+    const mean = v.reduce((a, b) => a + b, 0) / v.length;
+    const sd = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length);
+    const sum = r.summary || {};
+    return `<div class="an-big"><span class="num">${dec(mean, 1)}</span><small>${t("/min keskiarvo")}</small>
+        <span class="an-sub">${t("vaihteluväli {0}–{1} /min", dec(sum.p10, 1), dec(sum.p90, 1))} · ${t("keskihajonta {0} /min", dec(sd, 1))} · ${t("mediaani {0}", dec(sum.median, 1))}</span></div>
+      <div class="hint">${t("Arvio saatiin {0} %:iin minuuteista. Vaihteluväli on 10.–90. persentiili. Suuntaa antava.", Math.round((sum.covered || 0) * 100))}</div>`;
   }
 
   drawHrv(r) {
@@ -3283,6 +3309,14 @@ const METHODS_HTML = `
       <li>Laskenta käyttää vain normaalien lyöntien välejä (NN). Hylätään välit, jotka ovat 300–2000 ms:n ulkopuolella tai poikkeavat yli 20 % 11 lyönnin liukuvasta mediaanista. Näin lisälyönnit ja niiden tauot jäävät pois.</li>
       <li><b>RMSSD</b> (peräkkäisten NN-välien erotusten neliöllinen keskiarvo) ja <b>SDNN</b> (NN-välien keskihajonta) lasketaan 5 minuutin ikkunoissa. Nämä ovat Task Force 1996 -suosituksen aikatason mittarit. Ikkuna hyväksytään, jos siinä on vähintään 150 lyöntiä ja vähintään 80 % väleistä on hyväksyttyjä. Koko tallenteen arvo on ikkunoiden mediaani.</li>
       <li>Taajuustason mittareita (LF/HF) ei lasketa, koska ne ovat makuuasennossa ja lisälyöntien kanssa epäluotettavia.</li>
+    </ul>
+  </details>
+  <details id="hengitys"><summary>Hengitystiheys</summary>
+    <ul>
+      <li>Hengitystiheys arvioidaan minuutin jaksoissa (30 s välein) kolmesta lähteestä: rintakehän liike vyön kiihtyvyysanturista, R-piikin korkeuden vaihtelu ja RR-välien vaihtelu (sydän lyö sisäänhengityksellä nopeammin). Jokaisesta otetaan voimakkain taajuushuippu alueelta 6–42 /min.</li>
+      <li>Arvio annetaan, kun kaksi lähdettä on yhtä mieltä tai yksi on hyvin selkeä. Liikkeen aikana, lisälyöntien kohdalla ja jos arvio poikkeaa yli 4 /min ympäröivistä minuuteista, arviota ei anneta.</li>
+      <li><b>Keskiarvo, keskihajonta ja vaihteluväli</b> lasketaan niistä minuuteista, joille arvio saatiin. Vaihteluväli on 10.–90. persentiili.</li>
+      <li><b>Validointi</b> (puhdas testi, CEBS, terveet selällään levossa): arvio 64 %:iin minuuteista, arvioista 92 % enintään 2 /min vertailusta. Unen aikana ja oikealla H10:llä tarkkuutta ei ole mitattu. Uniapneaa ei tunnisteta. Koko raportti: <span class="mono">docs/VALIDATION.md</span>.</li>
     </ul>
   </details>
   <details id="asento"><summary>Kehon asento</summary>

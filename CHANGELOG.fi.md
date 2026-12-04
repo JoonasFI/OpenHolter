@@ -7,6 +7,10 @@ Tallenteet analysoidaan aina raakadatasta, joten uusi analyysiversio koskee myö
 
 Luvut ovat herkkyys / osuvuus. Heikentyneet tulokset kerrotaan yhtä tarkasti kuin parantuneet. Menetelmä ja tallennekohtaiset taulukot: [docs/VALIDATION.md](docs/VALIDATION.md).
 
+## 0.6.1: hengitystiheys analyysiin
+
+- Tallenteen analyysiin hengitystiheys: keskiarvo, keskihajonta, vaihteluväli (10.–90. persentiili), mediaani ja kuinka suuri osa minuuteista sai arvion. Menetelmäsivulle selitys hengitystiheyden laskemisesta.
+
 ## 0.6.0: hengitystiheys
 
 - **Hengitystiheys:** arvio minuutin jaksoissa kolmesta lähteestä (rintakehän liike, R-piikin korkeus, RR-välit). Tarkastelunäkymään hengityskaista koko yön osioon, hengitys keskiviivan kohdan tietoihin ja yhteenvetoon. Validoitu avoimesti BIDMC- ja CEBS-aineistoilla (`python -m openholter validate --bidmc … --cebs …`), CEBS:n pitkillä mittauksilla, jotka avattiin vasta menetelmän lukitsemisen jälkeen, arvio saatiin 64 %:iin minuuteista ja arvioista 92 % oli enintään 2 /min vertailusta, ks. docs/VALIDATION.md. Julkaistussa CEBS-aineistossa 19 lepomittauksen datatiedostoa on kopioita toisista tallenteista; ne jätetään pois, ja validointi tarkistaa tiedostot otsakkeen tarkistussummaa vasten. Lasketaan kerran tallennetta kohden ja tallennetaan välimuistiin.
