@@ -4,7 +4,7 @@
 
 🇬🇧 [In English](README.md)
 
-**Uusin versio: 0.5.3 (analyysiversio 6).** [Mitä muuttui](CHANGELOG.fi.md) · [Julkaisut](https://github.com/JoonasFI/OpenHolter/releases)
+**Uusin versio: 0.6.0 (analyysiversio 6).** [Mitä muuttui](CHANGELOG.fi.md) · [Julkaisut](https://github.com/JoonasFI/OpenHolter/releases)
 
 ![Live-näkymä](docs/screenshots/fi/live.png)
 
@@ -101,6 +101,7 @@ Avaa se yläpalkin **Tarkastelu**-kohdasta tai tallenteen sivulta.
   VES/SVES-luokiteltuina QRS-muodon mukaan, parit, sarjat ja bigeminia, lisälyönnit asennoittain ja tunneittain, HRV (RMSSD/SDNN).
   Epäsäännöllisen rytmin jaksot (sopivat eteisvärinään) ja vähintään kolmen lisälyönnin sarjat raportoidaan (suuntaa antava).
 - **Asento** kiihtyvyysanturista: ohjattu kalibrointi ja jälkikalibrointi tallenteesta.
+- **Hengitystiheys** minuutin jaksoissa rintakehän liikkeestä, R-piikin korkeudesta ja RR-väleistä (suuntaa antava). CEBS-aineiston puhtaassa testissä arvioista 92 % oli enintään 2 /min vertailusta, ks. [validointi](docs/VALIDATION.md#hengitystiheys-menetelmäversio-2).
 - **Oiremerkintä:** "Tunsin lisälyönnin"; tallenteesta näkee, mitä EKG:ssä tapahtui sillä hetkellä.
 - **Tarkastelunäkymä:** koko tallenne yhdellä näytöllä, numeroidut löydökset, RR-kaavio, zoomausportaat, mittain ja lyöntimuodot (ks. yllä).
 - **EKG:n toisto:** tallennetta voi toistaa 1–30-kertaisella nopeudella, ja toisto voi pysähtyä tai hidastua jokaisessa lisälyönnissä ja oiremerkinnässä. Keskiviivan yläpuolella näkyy tarkka kellonaika.

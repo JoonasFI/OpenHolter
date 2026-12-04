@@ -4,7 +4,7 @@
 
 🇫🇮 [Suomeksi](README.fi.md)
 
-**Latest version: 0.5.3 (analysis version 6).** [What changed](CHANGELOG.md) · [Releases](https://github.com/JoonasFI/OpenHolter/releases)
+**Latest version: 0.6.0 (analysis version 6).** [What changed](CHANGELOG.md) · [Releases](https://github.com/JoonasFI/OpenHolter/releases)
 
 ![Live view](docs/screenshots/en/live.png)
 
@@ -101,6 +101,7 @@ Open it from **Viewer** in the top bar or from a recording's page.
   couplets, runs and bigeminy, extra beats by posture and by hour, HRV (RMSSD/SDNN).
   Irregular-rhythm episodes (compatible with atrial fibrillation) and runs of ≥ 3 extra beats are reported (indicative).
 - **Posture** from the accelerometer, with a guided calibration and retro-calibration from a recording.
+- **Breathing rate** in one-minute windows from chest movement, R-peak height and RR intervals (indicative). In a clean test on CEBS 92 % of estimates were within 2 /min of the reference, see [validation](docs/VALIDATION.en.md#breathing-rate-method-version-2).
 - **Symptom marker:** "I felt an extra beat"; the recording shows what the ECG did at that moment.
 - **Viewer:** the whole recording on one screen, numbered findings, RR plot, zoom ladder, calipers and beat shapes (see above).
 - **ECG playback:** play a recording at 1–30× speed, optionally stopping or slowing down at every extra beat and symptom mark. The exact time is shown above the centre line.

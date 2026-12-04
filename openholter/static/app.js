@@ -2191,6 +2191,7 @@ class ViewerView extends RecordingView {
         <section class="card vw-over">
           <div class="track posture"><span class="lbl">${t("Asento")}</span><canvas id="nv-posture"></canvas></div>
           <div class="track hr"><span class="lbl">${t("Syke")}</span><canvas id="nv-hr"></canvas></div>
+          <div class="track resp"><span class="lbl">${t("Hengitys")}</span><canvas id="vw-resp" title="${t("Hengitystiheys minuutin jaksoissa. Haalea = vain yksi lähde. Aukko = ei luotettavaa arviota.")}"></canvas></div>
           <div class="track rr"><span class="lbl">${t("RR-välit")}<button class="vw-rrmode" id="vw-rrmode" title="${t("Pisteet tai tiheyskartta")} (D)"></button></span><canvas id="vw-rr"></canvas></div>
           <div class="track axis"><span class="lbl">${t("Koko yö")}</span><canvas id="nv-axis"></canvas></div>
           <div class="track mid l1"><span class="lbl">10 min</span><canvas id="vw-mid" title="${t("Vedä siirtääksesi.")}"></canvas></div>
@@ -2245,7 +2246,55 @@ class ViewerView extends RecordingView {
     this.initFigure();
     this.loadOrientation();
     this.loadBeats();
+    this.loadResp();
     this.renderFindings();
+  }
+
+  // breathing rate per 60 s window (computed once on the server and cached)
+  loadResp() {
+    api(`/api/sessions/${encodeURIComponent(this.id)}/respiration`).then((r) => {
+      if (this.dead) return;
+      this.resp = r;
+      this.renderStats(); this.drawOverview(); this.updateNow();
+    }).catch(() => { this.resp = { rows: [], summary: {} }; this.drawResp(); });
+  }
+
+  respAt(c) {
+    const rows = this.resp && this.resp.rows; if (!rows || !rows.length) return null;
+    const step = this.resp.step_s || 30;
+    let best = null, bd = step;
+    for (const r of rows) { const d = Math.abs(r.t - c); if (d < bd && r.rate != null) { bd = d; best = r; } }
+    return best;
+  }
+
+  drawResp() {
+    const cv = $("#vw-resp"); if (!cv) return;
+    const { ctx, w, h } = setupCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+    const lo = 4, hi = 30, Y = (v) => 3 + (1 - (clamp(v, lo, hi) - lo) / (hi - lo)) * (h - 6);
+    ctx.font = `${vwFont(10)}px ` + css("--mono"); ctx.fillStyle = css("--faint"); ctx.strokeStyle = css("--line"); ctx.lineWidth = 1;
+    for (const v of [10, 20]) { ctx.beginPath(); ctx.moveTo(0, Math.round(Y(v)) + 0.5); ctx.lineTo(w, Math.round(Y(v)) + 0.5); ctx.stroke(); ctx.fillText(String(v), 3, Y(v) - 2); }
+    const rows = (this.resp && this.resp.rows) || [];
+    if (!this.resp) { ctx.fillStyle = css("--muted"); ctx.fillText(t("Lasketaan hengitystä…"), 30, h / 2 + 4); return; }
+    const step = this.resp.step_s || 30, col = css("--l2");
+    ctx.lineWidth = 1.8; ctx.lineJoin = "round";
+    for (const q of ["fair", "good"]) { // the less certain parts first and faint, then the sure ones on top
+      ctx.strokeStyle = col; ctx.globalAlpha = q === "good" ? 1 : 0.4;
+      ctx.beginPath(); let prev = null;
+      for (const r of rows) {
+        const ok = r.rate != null && (q === "fair" || r.quality === "good");
+        if (!ok) { prev = null; continue; }
+        const x = this.X(r.t, w), y = Y(r.rate);
+        if (prev && r.t - prev.t <= step * 1.5) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        prev = r;
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    this.drawGaps(ctx, w, h);
+    const xc = Math.round(this.X(this.t + this.span / 2, w)) + 0.5;
+    ctx.strokeStyle = css("--l3"); ctx.globalAlpha = 0.8; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(xc, 0); ctx.lineTo(xc, h); ctx.stroke(); ctx.globalAlpha = 1;
   }
 
   unmount() {
@@ -2531,8 +2580,10 @@ class ViewerView extends RecordingView {
       if (v != null) hr = `${Math.round(v)}<small>bpm</small>`;
     }
     const sym = this.symptoms.find((s) => Math.abs(s.t - c) < 1.5);
+    const br = this.respAt(c);
     el.innerHTML = tile(t("Syke"), hr) + tile(t("RR-väli"), rrv) + tile(t("RR / tavallinen"), prem)
-      + tile(t("Lyönti"), beat, beatCls) + tile(t("Kellonaika"), fmt.clockSec(this.t0 + c * 1000))
+      + tile(t("Lyönti"), beat, beatCls)
+      + tile(t("Hengitys"), br ? `${dec(br.rate, 0)}<small>/min</small>` : "–", br && br.quality !== "good" ? "faint" : "")
       + tile(t("Oire"), sym ? "♥" : "–", sym ? "sym" : "");
     // posture
     let name = this.classes[Math.floor(clamp(c / this.dur, 0, 0.9999) * this.classes.length)] || null;
@@ -2579,6 +2630,11 @@ class ViewerView extends RecordingView {
       tile(t("Parit / sarjat"), `${e.couplets ?? "–"} / ${(e.runs || []).length}`, t("vähintään 3 lisälyöntiä = sarja"), (e.couplets || (e.runs || []).length) ? "filter:group" : ""),
       tile(t("Epäsäännöllinen rytmi"), e.af_seconds != null ? fmt.dur(e.af_seconds) : "–", t("{0} jaksoa", (e.af_episodes || []).length), (e.af_episodes || []).length ? "filter:rhythm" : ""),
       tile(t("Pisin tauko"), this.longest ? `${dec(this.longest.v / 1000, 1)}<small>s</small>` : "–", this.longest ? t("klo {0}", fmt.clockSec(this.t0 + this.longest.t * 1000)) : "", this.longest ? `goto:${this.longest.t + this.longest.v / 2000}` : ""),
+      (() => {
+        const rs = this.resp && this.resp.summary;
+        return tile(t("Hengitys"), rs && rs.median != null ? `${dec(rs.median, 0)}<small>/min</small>` : "–",
+          rs && rs.median != null ? t("{0}–{1} /min, arvio {2} %:lle", dec(rs.p10, 0), dec(rs.p90, 0), Math.round(rs.covered * 100)) : "");
+      })(),
       tile("RMSSD", hrv && hrv.rmssd_median != null ? `${Math.round(hrv.rmssd_median)}<small>ms</small>` : "–", t("5 min mediaani")),
       tile(t("Signaalin laatu"), s.quality_score != null ? `${fmt.pct(s.quality_score)}<small>%</small>` : "–", s.coverage != null ? t("tallennettu {0} %", fmt.pct(s.coverage, 1)) : ""),
     ].join("");
@@ -2602,7 +2658,7 @@ class ViewerView extends RecordingView {
 
   drawOverview() {
     super.drawOverview();
-    if ($("#vw-rr")) { this.drawRR(); this.drawStrip("#vw-mid", "#vw-ctx"); }
+    if ($("#vw-rr")) { this.drawRR(); this.drawResp(); this.drawStrip("#vw-mid", "#vw-ctx"); }
   }
 
   // the RR plot already shows every extra beat: on the ECG overview a short tick is enough
@@ -3055,7 +3111,7 @@ class ViewerView extends RecordingView {
     const tAt = (cv, ev) => clamp(((ev.clientX - cv.getBoundingClientRect().left) / cv.clientWidth) * this.dur, 0, this.dur);
     const rr = $("#vw-rr"), tip = $("#tooltip");
     // press and drag on any whole-night track moves the ECG window along with the pointer
-    for (const sel of ["#vw-rr", "#nv-hr", "#nv-posture", "#nv-axis"]) {
+    for (const sel of ["#vw-rr", "#vw-resp", "#nv-hr", "#nv-posture", "#nv-axis"]) {
       const cv = $(sel); let dragging = false;
       cv.addEventListener("pointerdown", (ev) => {
         if (sel === "#nv-posture" && this.marking) return; // that strip is for marking postures then

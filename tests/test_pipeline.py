@@ -212,6 +212,34 @@ def test_unworn_strap_is_let_go_to_sleep():
     assert len(opened) >= 2 and opened[1] - opened[0] > 3.0, opened
 
 
+def test_breathing_rate_from_each_source():
+    """Breathing at 15/min shows in RR intervals and R-peak height, 12/min in chest movement: each
+    source alone finds its rate, and a window where the body moves gets no rate."""
+    from openholter import respiration as R
+    dur = 300.0
+    bt = np.cumsum(np.full(400, 0.85))
+    bt = bt[bt < dur]
+    f = 15 / 60
+    rr = 850 + 40 * np.sin(2 * np.pi * f * bt)
+    amp = 1000 + 120 * np.sin(2 * np.pi * f * bt + 1)
+    ect = np.zeros(len(bt), dtype=bool)
+    rows = R.estimate(bt, rr, amp, ect, None, None, dur)
+    rates = [r["rate"] for r in rows if r["rate"] is not None]
+    assert rates and all(abs(x - 15) < 1 for x in rates), rows[:3]
+    # chest movement only (no beats): 12/min along one axis, plus gravity
+    at = np.arange(0, dur, 0.1)
+    xyz = np.c_[30 * np.sin(2 * np.pi * 0.2 * at), np.zeros_like(at), 1000 + 0 * at]
+    rows = R.estimate(np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0, bool), at, xyz, dur)
+    assert all(abs(r["rate"] - 12) < 1 for r in rows if r["rate"] is not None) and any(r["rate"] for r in rows)
+    # turning over in the middle: the windows that include it get no rate
+    xyz2 = xyz.copy()
+    xyz2[(at > 140) & (at < 150), 1] = 900
+    rows = R.estimate(np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0, bool), at, xyz2, dur)
+    for r in rows:
+        if abs(r["t"] - 145) < 25:
+            assert r["rate"] is None and r["moving"], r
+
+
 def test_ecg_beat_detection_and_morphology():
     """Premature beats found from the ECG itself, couplets included, simulated VES classified as VES."""
     import json

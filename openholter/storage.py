@@ -21,6 +21,7 @@ import gzip
 import json
 import os
 import struct
+import threading
 import time
 import zlib
 from datetime import datetime
@@ -36,12 +37,19 @@ FLUSH_SECONDS = 2.0
 
 
 def write_json_atomic(path: Path, data: Any) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w") as f:
-        json.dump(data, f, indent=2)
-        f.flush()
-        os.fsync(f.fileno())
-    tmp.replace(path)
+    # a temporary name of its own per writer: two requests can write the same cache file at once
+    # (the recording page and the list both computing a summary), and with one shared .tmp name the
+    # second rename found the file already gone
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        with open(tmp, "w") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        tmp.replace(path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
 
 def chunk_name(index: int) -> str:

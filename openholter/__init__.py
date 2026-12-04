@@ -1,6 +1,6 @@
 from pathlib import Path
 
-__version__ = "0.5.3"
+__version__ = "0.6.0"
 
 
 def build_id() -> str:

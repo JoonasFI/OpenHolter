@@ -597,3 +597,82 @@ pull requestiin, myös silloin, kun tulos heikkenee. Säädä vain DS1:llä ja k
 - de Chazal P, O'Dwyer M, Reilly RB. Automatic classification of heartbeats using ECG morphology and heartbeat
   interval features. *IEEE Trans Biomed Eng* 51(7):1196–1206 (2004).
 - Pan J, Tompkins WJ. A real-time QRS detection algorithm. *IEEE Trans Biomed Eng* 32(3):230–236 (1985).
+
+---
+
+# Hengitystiheys (menetelmäversio 2)
+
+Hengitystiheys arvioidaan minuutin ikkunoissa (30 s välein) kolmesta lähteestä: rintakehän liike vyön kiihtyvyysanturista, R-piikin
+korkeuden vaihtelu ja RR-välien vaihtelu (hengitysperäinen sinusarytmia). Jokaisesta lähteestä otetaan voimakkain taajuushuippu
+alueelta 6–42 /min ja sen laatu (huipun osuus alueen tehosta). Ikkunan arvio on joko kahden yhtä mieltä olevan lähteen
+painotettu keskiarvo ("hyvä") tai yhden hyvin selkeän lähteen arvo ("kohtalainen"). Lopuksi arvio hylätään, jos se poikkeaa
+yli 4 /min viereisten ikkunoiden (minuutti kumpaankin suuntaan) mediaanista: hengitystiheys ei hypi minuutista toiseen.
+Liikkeen aikana ja epäselvissä ikkunoissa arviota ei anneta. Koodi: `openholter/respiration.py`, validointi:
+`openholter/validate_resp.py`.
+
+## Aineistot
+
+- **BIDMC PPG and Respiration Dataset** (PhysioNet, 53 tehohoitopotilasta, 8 min): EKG-kytkentä II ja jokainen hengenveto
+  kahden ihmisen käsin merkitsemänä. Vertailu: merkitsijä 1:n hengenvedot samassa ikkunassa; ikkunat, joissa merkitsijät eroavat
+  yli 2 /min, jätetään pois. Testaa EKG:hen perustuvat lähteet. Tallenteet 01–26 ovat säätöaineisto ja 27–53 testi.
+- **CEBS** (PhysioNet, 20 tervettä vapaaehtoista selällään): rintalastan kiihtyvyysanturi (yksi akseli) ja hengitysvyö.
+  Vertailu: vyön hengenvedot, jotka tunnistetaan vyön käyrästä. Testaa rintakehän liikkeen ja kaikkien lähteiden yhdistelmän.
+  - Lepo- ja musiikin jälkeiset mittaukset (5 min) ovat säätöaineisto.
+  - **Pitkät mittaukset musiikin aikana** (20 × noin 47 min) ovat **puhdas testi**: ne avattiin vasta, kun versio 2 oli lukittu.
+    Samat henkilöt ovat myös säätöaineistossa.
+  - **Aineistovirhe:** julkaistussa CEBS 1.0.0:ssa 19 lepomittauksen datatiedostoa (b002–b020) on tavu tavulta samoja kuin
+    musiikin jälkeiset (p002–p020), eivätkä ne täsmää omiin otsakkeisiinsa. Nämä jätetään pois, ja validointi tarkistaa nyt
+    jokaisen tiedoston otsakkeen tarkistussummaa vasten. Säätöaineistoon jää 21 tallennetta.
+
+EKG resamplataan H10:n 130 Hz:iin, ja lyönnit tunnistetaan samalla tunnistimella kuin analyysissä.
+
+## Tulokset
+
+Kattavuus = ikkunat, joille annetaan arvio. ±2 /min = arvioista se osuus, joka on enintään 2 hengenvetoa minuutissa vertailusta.
+
+| Aineisto | Lähde | Kattavuus | ±2 /min | Keskivirhe |
+|---|---|---:|---:|---:|
+| **CEBS, pitkät mittaukset (puhdas testi)** | **kaikki lähteet** | **64 %** | **92 %** | **1,0 /min** |
+| CEBS, pitkät mittaukset | rintakehän liike | 71 % | 79 % | 3,3 /min |
+| CEBS, pitkät mittaukset | vain EKG | 44 % | 81 % | 2,2 /min |
+| CEBS, säätöaineisto | kaikki lähteet | 69 % | 91 % | 0,9 /min |
+| BIDMC, testipuolisko | yhdistetty | 34 % | 89 % | 1,5 /min |
+| BIDMC, säätöpuolisko | yhdistetty | 30 % | 87 % | 1,4 /min |
+| BIDMC, kaikki | R-piikin korkeus | 58 % | 75 % | 2,3 /min |
+| BIDMC, kaikki | RR-välit | 43 % | 67 % | 3,4 /min |
+
+Lähdekohtaiset rivit ovat ennen yhdistämistä ja naapuritarkistusta.
+
+Tiedostot: `docs/validation/bidmc-resp-v2-results.json` ja `docs/validation/cebs-resp-v2-results.json`.
+
+## Versio 1 → 2
+
+Versio 2 lisää naapuritarkistuksen. Samoilla puhtaan testin tallenteilla:
+
+| CEBS, pitkät mittaukset | Kattavuus | ±2 /min | Keskivirhe |
+|---|---:|---:|---:|
+| Versio 1 | 75 % | 84 % | 2,0 /min |
+| **Versio 2** | **64 %** | **92 %** | **1,0 /min** |
+
+Arvio saadaan harvemmasta ikkunasta, mutta annetut arviot osuvat selvästi useammin. Säätöaineistolla kokeiltiin myös
+lähteiden taajuuskäyrien yhdistämistä, puolikkaan tiheyden korjausta ja hengenvetojen laskemista aikatasossa. Ne paransivat
+tulosta vain toisella säätöaineistolla, joten niitä ei otettu käyttöön.
+
+## Avoimesti: mitä on nähty
+
+- Version 1 ensimmäisen testiajon jälkeen lisättiin sääntö, joka hylkää hengitysalueen reunalle osuvat huiput (oma
+  H10-yötallenne paljasti hitaan liikkeen osumia 6 /min kohdalle). Testipuolisko oli silloin jo nähty.
+- Versiota 2 varten BIDMC:n testipuoliskon virheet käytiin läpi ikkuna kerrallaan, joten **BIDMC ei ole enää puhdas testi**.
+  Siksi versio 2 lukittiin ennen pitkien CEBS-mittausten avaamista, ja ne ovat tämän version puhdas testi.
+
+## Rajoitukset
+
+- **Kiihtyvyysanturia ei ole verrattu oikeaan H10:een.** CEBS:n anturi on rintalastassa ja yksiakselinen, H10 on vyössä
+  vasemmalla ja kolmiakselinen. Rintakehän liikkeen rajat ovat alustavia.
+- **BIDMC on tehohoitopotilaita**, iäkkäitä ja sairaita: RR-välien hengitysvaihtelu on heillä heikko.
+- **CEBS on vain selinmakuulla levossa.** Kyljellä, vatsallaan ja unen aikana tarkkuutta ei ole mitattu.
+- **CEBS:n vertailu on vyön käyrästä tunnistettu**, ei käsin merkitty.
+- **Virheet ovat usein suuria, kun niitä tulee**: arvio voi osua hengitystiheyden puolikkaaseen tai kaksinkertaiseen.
+  Siksi epäselvät ikkunat jätetään mieluummin ilman arviota.
+- **Naapuritarkistus ei korjaa pitkää virhettä**: jos arvio on väärä monta minuuttia peräkkäin, se kelpaa naapureilleen.
+- **Ei uniapnean tunnistusta.** Aukko käyrässä tarkoittaa vain, ettei luotettavaa arviota saatu.

@@ -618,6 +618,7 @@ html.eyesaver .vw { grid-template-rows: auto minmax(176px, 210px) auto minmax(mi
 .vw-tile span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vw-tile b { font-size: 16px; font-weight: 650; white-space: nowrap; }
 .vw-tile b small { font-size: 11px; color: var(--muted); font-weight: 500; margin-left: 3px; }
+.vw-tile.faint b { opacity: .6; }
 .vw-tile.ves b { color: #ff5470; } .vw-tile.sves b { color: #fbbf24; } .vw-tile.sym b { color: var(--sym); }
 .vw-find-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .vw-chips { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -642,7 +643,8 @@ html.eyesaver .vw { grid-template-rows: auto minmax(176px, 210px) auto minmax(mi
 .vw-over .track .lbl { left: 14px; width: 72px; font-size: 11px; }
 .vw-over .track.posture canvas { height: 2px; border-radius: 1px; } /* posture needs only colour */
 .vw-over .track.hr canvas { height: 46px; }
-.vw-over .track.rr canvas { height: 88px; }
+.vw-over .track.resp canvas { height: 34px; }
+.vw-over .track.rr canvas { height: 80px; }
 .vw-over .track.overview canvas { height: 32px; }
 .vw-over .track.axis canvas { height: 18px; }
 .vw-over .track.mid { margin-top: 6px; }
@@ -661,7 +663,7 @@ html.eyesaver .vw { grid-template-rows: auto minmax(176px, 210px) auto minmax(mi
 .vw-ecg-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100% !important; }
 .vw-ecg .foot { padding: 8px 16px 10px; gap: 8px; }
 
-.vw-stats { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; padding-bottom: 10px; }
+.vw-stats { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 8px; padding-bottom: 10px; }
 .vw-stat { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 4px 10px 5px;
   display: flex; flex-direction: column; min-width: 0; color: var(--text); font: inherit; }
 .vw-stat.act { cursor: pointer; }

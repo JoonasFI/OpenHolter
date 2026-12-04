@@ -168,13 +168,22 @@ def main() -> None:
     va.add_argument("--incartdb", type=Path, help="puretun St Petersburg INCART -tietokannan kansio (jossa I01.hea …)")
     va.add_argument("--svdb", type=Path, help="puretun MIT-BIH Supraventricular Arrhythmia Database -kansion polku")
     va.add_argument("--afdb", type=Path, help="puretun MIT-BIH Atrial Fibrillation Database -kansion polku (files)")
+    va.add_argument("--bidmc", type=Path, help="BIDMC PPG and Respiration Dataset -kansio (hengitystiheys EKG:stä)")
+    va.add_argument("--cebs", type=Path, help="CEBS-kansio (hengitystiheys rintakehän liikkeestä ja EKG:stä)")
     va.add_argument("--out", type=Path, default=Path("docs/validation"))
     args = p.parse_args()
     if args.cmd == "validate":
         from .analysis import ANALYSIS_VERSION
         from .validation import validate, validate_afdb
-        if not (args.mitdb or args.incartdb or args.svdb or args.afdb):
-            p.error("anna ainakin yksi: --mitdb, --incartdb, --svdb, --afdb")
+        if not (args.mitdb or args.incartdb or args.svdb or args.afdb or args.bidmc or args.cebs):
+            p.error("anna ainakin yksi: --mitdb, --incartdb, --svdb, --afdb, --bidmc, --cebs")
+        if args.bidmc or args.cebs:
+            from .respiration import RESP_VERSION
+            from .validate_resp import validate_bidmc, validate_cebs
+            for kind, db, fn in (("bidmc", args.bidmc, validate_bidmc), ("cebs", args.cebs, validate_cebs)):
+                if db:
+                    fn(db, args.out)
+                    print(f"Tulokset: {args.out / f'{kind}-resp-v{RESP_VERSION}-results.json'}")
         for kind, db in (("mitdb", args.mitdb), ("incartdb", args.incartdb), ("svdb", args.svdb), ("afdb", args.afdb)):
             if db:
                 validate_afdb(db, args.out) if kind == "afdb" else validate(db, args.out, kind)

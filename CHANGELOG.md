@@ -7,6 +7,11 @@ Recordings are always analysed from the raw data, so a new analysis version also
 
 Figures are sensitivity / precision. Weakened results are listed as carefully as improved ones. Full method and per-record tables: [docs/VALIDATION.en.md](docs/VALIDATION.en.md).
 
+## 0.6.0: breathing rate
+
+- **Breathing rate:** an estimate in one-minute windows from three sources (chest movement, R-peak height, RR intervals). In the viewer: a breathing track in the whole-night section, breathing at the centre line and in the summary row. Validated openly on BIDMC and CEBS (`python -m openholter validate --bidmc … --cebs …`), On the long CEBS recordings, opened only after the method was locked, 64 % of minutes got an estimate and 92 % of the estimates were within 2 /min of the reference, see docs/VALIDATION.en.md. In the published CEBS dataset, 19 rest recordings' data files are copies of other recordings; they are left out, and the validation checks files against their header checksums. Computed once per recording and cached.
+- Fixed: when a recording's summary was asked for twice at the same time (for example the recording and the recordings list opening together), the second request could fail, because both wrote to the same temporary file.
+
 ## 0.5.3: tidier log
 
 - While resting, the state stays "resting" instead of flipping to "searching" and back every five seconds (needless log lines and flicker in the interface).

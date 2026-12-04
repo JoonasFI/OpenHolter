@@ -544,3 +544,82 @@ the result gets worse. Tune only on DS1 and say what you tuned.
 - de Chazal P, O'Dwyer M, Reilly RB. Automatic classification of heartbeats using ECG morphology and heartbeat
   interval features. *IEEE Trans Biomed Eng* 51(7):1196–1206 (2004).
 - Pan J, Tompkins WJ. A real-time QRS detection algorithm. *IEEE Trans Biomed Eng* 32(3):230–236 (1985).
+
+---
+
+# Breathing rate (method version 2)
+
+The breathing rate is estimated in one-minute windows (every 30 s) from three sources: chest movement from the strap's
+accelerometer, the swing in R-peak height, and the swing in RR intervals (respiratory sinus arrhythmia). Each source gives its
+strongest frequency peak in 6–42 /min and a quality figure (the peak's share of the band's power). A window's estimate is either
+the weighted mean of two sources that agree ("good") or the value of one very clear source ("fair"). Finally an estimate is
+dropped if it is more than 4 /min from the median of the neighbouring windows (one minute either side): breathing rate does not
+jump from one minute to the next. Windows with movement or no clear answer get no estimate. Code: `openholter/respiration.py`,
+validation: `openholter/validate_resp.py`.
+
+## Datasets
+
+- **BIDMC PPG and Respiration Dataset** (PhysioNet, 53 ICU patients, 8 min): ECG lead II and every breath annotated by hand by
+  two people. Reference: annotator 1's breaths in the same window; windows where the annotators differ by more than 2 /min are
+  left out. Tests the ECG-based sources. Records 01–26 are the tuning set and 27–53 the test.
+- **CEBS** (PhysioNet, 20 healthy volunteers lying supine): a sternal accelerometer (one axis) and a breathing belt. Reference:
+  breaths detected from the belt. Tests chest movement and all sources combined.
+  - The rest and after-music recordings (5 min) are the tuning set.
+  - **The long recordings during music** (20 × about 47 min) are the **clean test**: they were opened only after version 2 was
+    locked. The same people are also in the tuning set.
+  - **Dataset error:** in the published CEBS 1.0.0, 19 rest recordings' data files (b002–b020) are byte-for-byte copies of the
+    after-music ones (p002–p020) and do not match their own headers. They are left out, and the validation now checks every file
+    against its header checksums. The tuning set keeps 21 recordings.
+
+The ECG is resampled to the H10's 130 Hz, and the beats come from the same detector as the analysis.
+
+## Results
+
+Coverage = windows that get an estimate. ±2 /min = the share of estimates within 2 breaths a minute of the reference.
+
+| Dataset | Source | Coverage | ±2 /min | Mean error |
+|---|---|---:|---:|---:|
+| **CEBS, long recordings (clean test)** | **all sources** | **64 %** | **92 %** | **1.0 /min** |
+| CEBS, long recordings | chest movement | 71 % | 79 % | 3.3 /min |
+| CEBS, long recordings | ECG only | 44 % | 81 % | 2.2 /min |
+| CEBS, tuning set | all sources | 69 % | 91 % | 0.9 /min |
+| BIDMC, test half | combined | 34 % | 89 % | 1.5 /min |
+| BIDMC, tuning half | combined | 30 % | 87 % | 1.4 /min |
+| BIDMC, all | R-peak height | 58 % | 75 % | 2.3 /min |
+| BIDMC, all | RR intervals | 43 % | 67 % | 3.4 /min |
+
+The per-source rows are before combining and the neighbour check.
+
+Files: `docs/validation/bidmc-resp-v2-results.json` and `docs/validation/cebs-resp-v2-results.json`.
+
+## Version 1 → 2
+
+Version 2 adds the neighbour check. On the same clean-test recordings:
+
+| CEBS, long recordings | Coverage | ±2 /min | Mean error |
+|---|---:|---:|---:|
+| Version 1 | 75 % | 84 % | 2.0 /min |
+| **Version 2** | **64 %** | **92 %** | **1.0 /min** |
+
+Fewer windows get an estimate, but the estimates given are right clearly more often. Combining the sources' spectra, correcting
+half-rate peaks and counting breaths in the time domain were also tried on the tuning sets. They helped on only one of the two,
+so they were not adopted.
+
+## Openly: what has been seen
+
+- After version 1's first test run a rule was added that rejects peaks on the edge of the breathing band (my own overnight H10
+  recording showed slow movement landing at 6 /min). The test half had already been seen then.
+- For version 2 the BIDMC test half's errors were gone through window by window, so **BIDMC is no longer a clean test**. That is
+  why version 2 was locked before the long CEBS recordings were opened; they are this version's clean test.
+
+## Limitations
+
+- **The accelerometer has not been compared with a real H10.** The CEBS sensor sits on the sternum and has one axis; the H10 is
+  on the strap at the left side and has three. The chest-movement limits are provisional.
+- **BIDMC is ICU patients**, older and ill: their RR intervals swing little with breathing.
+- **CEBS is supine rest only.** Accuracy on the side, prone and during sleep has not been measured.
+- **The CEBS reference is detected from the belt signal**, not annotated by hand.
+- **When errors happen they tend to be large**: an estimate can land on half or double the breathing rate. That is why unclear
+  windows are rather left without an estimate.
+- **The neighbour check does not fix a long error**: an estimate that is wrong for several minutes in a row passes its neighbours.
+- **No sleep apnoea detection.** A gap in the line only means that no reliable estimate was found.

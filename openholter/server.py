@@ -482,6 +482,22 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
                 tp = read_templates(d) or compute_templates(d)
         return tp
 
+    resp_lock = threading.Lock()
+
+    @app.get("/api/sessions/{session_id}/respiration")
+    def respiration(session_id: str) -> Any:
+        """Breathing rate per 60 s window (chest movement, R-peak height, RR), computed once and cached."""
+        from .respiration import compute_respiration, read_respiration
+        s = _get(session_id)
+        d = store.dir(session_id)
+        r = read_respiration(d)
+        if r is None:
+            if s.meta.get("state") != "closed" or read_result(d) is None:
+                raise HTTPException(409, tr("Tallennetta ei ole vielä analysoitu.", "The recording has not been analysed yet."))
+            with resp_lock:
+                r = read_respiration(d) or compute_respiration(d)
+        return r
+
     @app.get("/api/sessions/{session_id}/orientation")
     def orientation(session_id: str) -> Any:
         s = _get(session_id)
