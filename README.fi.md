@@ -4,7 +4,7 @@
 
 🇬🇧 [In English](README.md)
 
-**Uusin versio: 0.6.1 (analyysiversio 6).** [Mitä muuttui](CHANGELOG.fi.md) · [Julkaisut](https://github.com/JoonasFI/OpenHolter/releases)
+**Uusin versio: 0.7.0 (analyysiversio 7).** [Mitä muuttui](CHANGELOG.fi.md) · [Julkaisut](https://github.com/JoonasFI/OpenHolter/releases)
 
 ![Live-näkymä](docs/screenshots/fi/live.png)
 
@@ -88,9 +88,11 @@ Avaa se yläpalkin **Tarkastelu**-kohdasta tai tallenteen sivulta.
 | ![Tallenne](docs/screenshots/fi/recording.png) | ![Tallenteet ja trendit](docs/screenshots/fi/recordings.png) |
 | **Tallenne:** asennon, sykkeen ja EKG:n aikajana, oiremerkinnät, EKG täydellä tarkkuudella VES-merkintöineen ja analyysi asennoittain. | **Tallenteet ja trendit** tallenteiden yli. |
 | ![PDF-raportti](docs/screenshots/fi/pdf.png) | ![Asetukset](docs/screenshots/fi/settings.png) |
-| **PDF-raportti** lääkärille: yhteenveto, EKG-liuskat 25 mm/s ja koko tallenteen EKG. | **Asetukset** selaimessa: oman vyön lukitus, automaattinen tallennus, lepotilan esto, päivittäinen analyysi, roskakori. |
+| **PDF-raportti** lääkärille: yhteenveto, EKG-liuskat 25 mm/s ja koko tallenteen EKG. | **Asetukset:** teema, oman vyön lukitus, automaattinen tallennus, lepotilan esto, analyysin ajankohta, roskakori. |
 | ![Asennon kalibrointi](docs/screenshots/fi/calibration.png) | ![Puhelin](docs/screenshots/fi/mobile.png) |
-| **Asennon kalibrointi** 3D-hahmon avulla; puhelin toimii kaukosäätimenä. | **Puhelimessa:** tarkista signaali ja paina *Tunsin lisälyönnin*, kun tunnet sellaisen. |
+| **Asennon kalibrointi** 3D-hahmon avulla; puhelin toimii kaukosäätimenä. | **Puhelimessa:** kontakti, tallennus ja syke yhdellä silmäyksellä; paina *Tunsin lisälyönnin*, kun tunnet sellaisen. |
+| ![Vaalea teema](docs/screenshots/fi/light.png) | |
+| **Vaalea teema:** automaattinen käyttöjärjestelmän mukaan, tai valitse tumma tai vaalea. | |
 
 ## Ominaisuudet
 
@@ -125,6 +127,10 @@ Kerromme heikkoudet yhtä tarkasti kuin vahvuudet. Versiossa 6:
 - **Eri laite, eri kytkentä.** Vertailuaineistot on nauhoitettu Holter-laitteilla raajakytkennöillä. H10 mittaa yhden
   rintakytkennän 130 Hz:llä, josta P-aaltoa ja QRS-muotoa on vaikeampi tulkita kuin 12-kytkentäisestä EKG:stä.
   Tarkkuutta itse vyön kanssa ei ole vielä mitattu vertailulaitetta vastaan.
+- **Ei ST-analyysiä.** Polarin mukaan H10:n EKG:n kaistanleveys on 0,7–40 Hz. Näin korkea ylipäästösuodatin vääristää
+  ST-tasoa (diagnostisessa EKG:ssä raja on 0,05 Hz), joten ST-nousua tai -laskua ei voi arvioida vyön EKG:stä. OpenHolter
+  ei analysoi ST-tasoa, eikä käyrällä näkyvää ST-muutoksen näköistä poikkeamaa pidä tulkita sellaiseksi. Lyöntien
+  tunnistukseen suodatus ei vaikuta.
 - **Mitä tämä tarkoittaa käytännössä:** automaattiset merkinnät ohjaavat katsetta, eivät korvaa katsomista.
   Löytymättä jäänyt lisälyönti on käyrällä, sitä ei vain ole korostettu. Siksi raportissa on koko EKG, ja siksi
   oiremerkinnät ovat tärkeitä: ne osoittavat kohdat, jotka kannattaa tarkistaa.
@@ -196,8 +202,11 @@ Analyysit ja PDF:t ajetaan erillisessä matalan prioriteetin prosessissa.
 ```
 
 Jokainen tietue sisältää kellonajan (`time.time_ns`), monotonisen ajan ja raa'an
-PMD- tai HR-notifikaation sellaisenaan. Näytteiden välinen ajoitus otetaan H10:n omasta
-kellosta (~130,0x Hz). Kellonaika sovitetaan siihen yhteysjaksoittain ajelmakorjattuna.
+PMD- tai HR-notifikaation sellaisenaan. Näytteiden ajoitus otetaan H10:n omasta kellosta eikä
+oleteta täsmälleen 130 Hz:iä: Polarin mukaan taajuus on 130 Hz ± 2 % (äärilämpötiloissa ± 5 %), joten todellinen
+taajuus mitataan vyön aikaleimoista jokaiselle yhteysjaksolle. Vyön kello myös ryömii tietokoneen kelloon nähden
+ja nollautuu, kun vyö sammuu, joten kellonaika sovitetaan siihen yhteysjaksoittain lineaarisella ryöminnän
+korjauksella. Yön aikana virhe pysyy sekunnin murto-osissa eikä kasva minuutteihin.
 gzip-virta synkronoidaan levylle 2 s välein, joten katko hukkaa korkeintaan pari sekuntia,
 ja keskeneräinenkin tiedosto on luettavissa. Datamäärä on noin 2 Mt tunnissa.
 
@@ -215,7 +224,22 @@ Simulaattori tuottaa samat tavut kuin H10, joten koko ketju jäsentimestä käyt
 ajetaan aidosti. Simuloitu tallenne sisältää asennonvaihdot, lisälyöntejä, elektrodin irtoamisen
 ja Bluetooth-katkon. Lisälyöntien todelliset ajat tallentuvat tiedostoon `simulation_truth.json`.
 
-## Asennus (macOS)
+## Asennus: Mac-sovellus (helpoin)
+
+1. Lataa `OpenHolter-<versio>.dmg` [julkaisuista](https://github.com/JoonasFI/OpenHolter/releases) ja vedä OpenHolter Ohjelmat-kansioon.
+   Sovellus on allekirjoitettu ja Applen notarisoima. Se vaatii Apple Silicon -Macin (M1 tai uudempi).
+2. Avaa OpenHolter. macOS kysyy Bluetooth-luvan; salli se. Sovellus kysyy myös, käynnistetäänkö se kirjautuessa.
+3. Kostuta vyön elektrodit ja pue vyö. Live-näkymä avautuu omaan ikkunaansa, ja tallennus alkaa, kun vyö on iholla.
+
+Sovellus asuu valikkorivillä (EKG-käyrän kuvake). Sieltä näkee tilan ja avaa tallenteiden kansion ja lokin.
+Tallenteet tallentuvat kansioon `~/Library/Application Support/OpenHolter` (tai `~/openholter-data`, jos se on jo olemassa).
+Käyttöliittymä näkyy oletuksena vain tällä koneella (`"host": "127.0.0.1"` tiedostossa `config.json` tallenteiden kansiossa). Puhelimella käyttöä (osoite ja salasana) ei vielä voi ottaa käyttöön sovelluksesta; se tulee myöhempään versioon.
+
+Windows-sovellus on tulossa. Siihen asti Windowsilla asennetaan Pythonin kautta (alla).
+
+## Asennus (macOS, taustapalveluna)
+
+Erilliselle koneelle, joka tallentaa yksin (esimerkiksi Mac mini hyllyssä), ilman sovellusta:
 
 **1. Python.** Python 3.9 tai uudempi. macOS:n Command Line Tools -Python toimii, samoin python.orgin asennusohjelma.
 
@@ -274,7 +298,7 @@ Järjestelmäasetukset → Tietosuoja ja turvallisuus → Bluetooth → lisää 
 
 ### Lepotila
 
-Oletuksena (`prevent_sleep: "always"`) sovellus pitää tietokoneen hereillä niin kauan kuin se on käynnissä
+Oletuksena (`prevent_sleep: "always"`, Mac-sovelluksessa `"plugged"`, eli vain laturissa) sovellus pitää tietokoneen hereillä niin kauan kuin se on käynnissä
 (macOS `caffeinate`, Windows `SetThreadExecutionState`, Linux `systemd-inhibit`), jotta myöhemmin puettu vyö havaitaan.
 Näyttö saa sammua. Asetuksella `"recording"` lepotila estetään vain tallennuksen ajaksi.
 

@@ -220,7 +220,11 @@ class Collector:
             self._disconnected.set()
 
     def apply_sleep_policy(self) -> None:
-        if self.cfg.prevent_sleep == "always" or (self.cfg.prevent_sleep == "recording" and self.session is not None):
+        """prevent_sleep: "always", "plugged" (always, but only on the charger), "recording" or "never"."""
+        mode = self.cfg.prevent_sleep
+        if mode == "plugged":
+            self.sleep.hold(ac_only=True)
+        elif mode == "always" or (mode == "recording" and self.session is not None):
             self.sleep.hold()
         else:
             self.sleep.release()
@@ -268,8 +272,8 @@ class Collector:
 
     async def run(self) -> None:
         self._recover_sessions()
-        if self.cfg.prevent_sleep == "always":
-            self.sleep.hold()
+        if self.cfg.prevent_sleep in ("always", "plugged"):
+            self.apply_sleep_policy()
         asyncio.get_running_loop().create_task(self._housekeeping())
         while True:
             try:

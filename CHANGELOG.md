@@ -7,6 +7,23 @@ Recordings are always analysed from the raw data, so a new analysis version also
 
 Figures are sensitivity / precision. Weakened results are listed as carefully as improved ones. Full method and per-record tables: [docs/VALIDATION.en.md](docs/VALIDATION.en.md).
 
+## 0.7.0: Mac app, light theme, more accurate heart rate variability
+
+**Analysis version 7:** extra beat counts and classes do not change. Heart rate variability (RMSSD, SDNN) is computed in a new way, so its figures can change, especially in stretches with many extra beats. Old recordings are re-analysed automatically.
+
+- **Mac app:** a signed OpenHolter.app notarized by Apple (Apple Silicon). The app lives in the menu bar, opens the interface in a window of its own without the browser's bars and asks the first time whether to start at login. The menu shows the state and opens the recordings folder, the log and the project page. Quitting during a recording asks first. A new install defaults to: the interface only on this computer, sleep prevented only on the charger, and analysis right after a recording ends.
+- **Light theme:** in Settings, automatic (follows the operating system), dark or light.
+- **Heart rate variability from the ECG:** RMSSD and SDNN now come from the ECG's R peaks, timed between samples. Left out are the extra beats found by the beat classification and their pauses, and stretches of irregular rhythm. The earlier 20 % filter let about one extra beat in five through, and those inflated RMSSD where extra beats were frequent (by up to 5.5 ms in a test recording). In stretches without extra beats the result matches the strap's own RR intervals (correlation 0.96).
+- **Atrial fibrillation notice:** if the analysis finds a stretch of irregular rhythm that fits atrial fibrillation, the recording's analysis shows a notice with links to the stretches, a reminder that this is not a diagnosis, and when to call the emergency number and where to get advice.
+- **Beat beep:** a speaker button in the Live view's heart rate beeps on every beat, in step with the ECG trace. Off by default.
+- **Stopping asks first:** the recording's Stop button asks for confirmation, as on a phone it sits close to the extra beat button.
+- **Tighter phone Live view:** contact and Bluetooth on one line at the top, then the recording and Stop, the extra beat button and one large heart rate tile. Repeated cards, the heading and the recording pill are hidden, and the tabs scroll sideways.
+- **Uncalibrated posture** shows in yellow in the Live view, with the Calibrate button highlighted.
+- **When to analyse:** a new choice "right after a recording" next to a time of day and manual. Sleep prevention has a new choice "on the charger".
+- Settings warn when the interface is visible on the local network without a password.
+- Methods page and README: the ECG's band (0.7–40 Hz) is not suitable for ST-level assessment, and the strap's clock drift is corrected per connection.
+- The analysis stores heart rate, heart rate variability, movement, posture and breathing rate for every 5-minute window. This is the basis for a coming recovery and load estimate and is not shown yet.
+
 ## 0.6.1: breathing rate in the analysis
 
 - Breathing rate in the recording's analysis: mean, standard deviation, range (10th–90th percentile), median and the share of minutes that got an estimate. The methods page explains how the breathing rate is computed.

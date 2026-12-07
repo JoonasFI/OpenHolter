@@ -3,3 +3,6 @@ __pycache__/
 *.egg-info/
 openholter/BUILD
 .DS_Store
+.venv-build/
+build/
+dist/

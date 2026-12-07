@@ -10,6 +10,8 @@ const METHODS_HTML_EN = `
   <details id="mittaus"><summary>Measurement</summary>
     <ul>
       <li><b>Polar H10</b> heart rate strap: single-lead ECG at 130 Hz in microvolts, accelerometer at 50 Hz (±4 G, milli-G) and the strap's own RR intervals with 1/1024 s resolution (Bluetooth Heart Rate service).</li>
+      <li><b>ECG bandwidth</b> is 0.7–40 Hz according to Polar. A high-pass that high distorts the ST segment (diagnostic ECG uses 0.05 Hz), so <b>ST elevation or depression cannot be judged</b> from the strap's ECG, and OpenHolter does not analyse it. Beat detection is not affected.</li>
+      <li><b>Timing:</b> Polar specifies the strap's sample rate as 130 Hz ± 2 %, so the actual rate is measured from the strap's timestamps. The drift of the strap's clock against the computer's is corrected for each connection separately, so clock times stay accurate to within a second over a night.</li>
       <li>Connection over Bluetooth LE with Polar's <i>Polar Measurement Data</i> (PMD) protocol. The raw Bluetooth messages are stored as they are, so the analysis can later be rerun with better methods.</li>
       <li><b>Timing:</b> sample spacing comes from the strap's own clock (about 130.0x Hz). Wall-clock time is fitted to it per connection with a linear drift correction anchored by the frames that arrived fastest (Bluetooth latency is always positive).</li>
     </ul>
@@ -62,7 +64,8 @@ const METHODS_HTML_EN = `
   </details>
   <details id="hrv"><summary>Heart rate variability (HRV)</summary>
     <ul>
-      <li>Only intervals between normal beats (NN) are used. Intervals outside 300–2000 ms or deviating more than 20 % from the 11-beat moving median are rejected, which removes extra beats and their pauses.</li>
+      <li>The intervals come from the R peaks found in the ECG. Each peak's time is refined between samples with a parabola through the peak sample and its neighbours, as one sample at 130 Hz is 7.7 ms. In stretches without extra beats the result matches the strap's own 1 ms RR intervals. Without a usable ECG the strap's RR intervals are used.</li>
+      <li>Only intervals between normal beats (NN) are used. Left out are each extra beat found by the beat classification (the short interval ending at it and the pause after it) and stretches of irregular rhythm, where the beat-to-beat variation is not heart rate variability. Intervals outside 300–2000 ms or deviating more than 20 % from the 11-beat moving median are rejected as well. The 20 % rule alone would let about one extra beat in five through, and those would inflate RMSSD exactly where extra beats are frequent.</li>
       <li><b>RMSSD</b> (root mean square of successive NN differences) and <b>SDNN</b> (standard deviation of NN intervals) are computed in 5-minute windows. These are the time-domain measures recommended by the Task Force 1996. A window is accepted if it has at least 150 beats and at least 80 % of its intervals are accepted. The value for the whole recording is the median of the windows.</li>
       <li>Frequency-domain measures (LF/HF) are not computed, as they are unreliable lying down and with extra beats.</li>
     </ul>

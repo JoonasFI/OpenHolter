@@ -1,8 +1,16 @@
-"""Configuration. Lives in $OPENHOLTER_HOME/config.json (default ~/openholter-data)."""
+"""Configuration. Lives in $OPENHOLTER_HOME/config.json.
+
+Where the data folder is, first match wins:
+1. $OPENHOLTER_HOME (or the old $HEARTH_HOME)
+2. ~/openholter-data, if it exists: installs from source, and earlier versions of the app, keep their data
+3. the desktop app: the platform's own folder for application data (nothing is moved there)
+4. otherwise ~/openholter-data
+"""
 from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Optional
@@ -11,16 +19,40 @@ from typing import Optional
 LEGACY_HOME = "~/hearth-data"  # the project was called Hearth before 0.3
 
 
+SOURCE_HOME = "~/openholter-data"
+
+
+def is_desktop_app() -> bool:
+    """Running from the packaged desktop app (PyInstaller) rather than from source."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def app_data_dir() -> Path:
+    """The platform's folder for an application's own data."""
+    if sys.platform == "darwin":
+        return Path("~/Library/Application Support/OpenHolter").expanduser()
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or str(Path("~/AppData/Roaming").expanduser())
+        return Path(base) / "OpenHolter"
+    base = os.environ.get("XDG_DATA_HOME") or str(Path("~/.local/share").expanduser())
+    return Path(base) / "openholter"
+
+
 def home_dir() -> Path:
     env = os.environ.get("OPENHOLTER_HOME") or os.environ.get("HEARTH_HOME")
-    return Path(env or "~/openholter-data").expanduser()
+    if env:
+        return Path(env).expanduser()
+    source = Path(SOURCE_HOME).expanduser()
+    if is_desktop_app() and not source.exists():
+        return app_data_dir()
+    return source
 
 
 def migrate_legacy_home() -> Optional[str]:
     """Move ~/hearth-data to ~/openholter-data once, if the new folder doesn't exist yet."""
     if os.environ.get("OPENHOLTER_HOME") or os.environ.get("HEARTH_HOME"):
         return None
-    old, new = Path(LEGACY_HOME).expanduser(), Path("~/openholter-data").expanduser()
+    old, new = Path(LEGACY_HOME).expanduser(), Path(SOURCE_HOME).expanduser()
     if old.is_dir() and not new.exists():
         old.rename(new)
         return f"moved {old} -> {new}"
@@ -54,11 +86,13 @@ class Config:
     release_unworn_s: float = 120.0
     rest_after_release_s: float = 180.0
     # "always" keeps the computer awake while the app runs (needed for auto-detecting the strap),
+    # "plugged" the same but only while on the charger (a laptop on battery may sleep),
     # "recording" only during a session, "never" leaves sleep alone.
     prevent_sleep: str = "always"
     # Start a recording by itself when the strap is worn (steady skin contact). Off = only from the UI.
     auto_record: bool = True
-    # Daily analysis of finished nights ("HH:MM", "" = only from the UI button).
+    # When finished recordings are analysed: "HH:MM" once a day, "end" as soon as a recording ends,
+    # "" only from the UI button.
     analysis_time: str = "12:00"
 
     host: str = "0.0.0.0"
@@ -102,6 +136,12 @@ def load_config() -> Config:
             elif key in known:
                 setattr(cfg, key, value)
     else:
+        if is_desktop_app():
+            # A new desktop install: listen only on this computer (the settings can open it to the network),
+            # keep awake only on the charger, and analyse each recording as soon as it ends.
+            cfg.host = "127.0.0.1"
+            cfg.prevent_sleep = "plugged"
+            cfg.analysis_time = "end"
         cfg.save()
     for d in (cfg.sessions_dir, cfg.logs_dir):
         d.mkdir(parents=True, exist_ok=True)

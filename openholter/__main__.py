@@ -26,14 +26,14 @@ def _stop_on_signals(loop: asyncio.AbstractEventLoop, stop: asyncio.Event) -> No
             signal.signal(sig, lambda *_: loop.call_soon_threadsafe(stop.set))
 
 
-def setup_logging(cfg, verbose: bool = False) -> None:
+def setup_logging(cfg, verbose: bool = False, stderr: bool = True) -> None:
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
     fh = logging.handlers.RotatingFileHandler(cfg.logs_dir / "openholter.log", maxBytes=5_000_000, backupCount=5)
     fh.setFormatter(fmt)
     root.addHandler(fh)
-    if not (os.environ.get("OPENHOLTER_NO_STDERR") or os.environ.get("HEARTH_NO_STDERR")):  # under launchd the rotating file is enough
+    if stderr and not (os.environ.get("OPENHOLTER_NO_STDERR") or os.environ.get("HEARTH_NO_STDERR")):  # under launchd the rotating file is enough
         sh = logging.StreamHandler()
         sh.setFormatter(fmt)
         root.addHandler(sh)
@@ -41,7 +41,9 @@ def setup_logging(cfg, verbose: bool = False) -> None:
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
 
-async def _run(cfg, simulate: bool) -> None:
+async def _run(cfg, simulate: bool, stop: "asyncio.Event | None" = None, on_ready=None) -> None:
+    """Collector, web server and analysis until `stop` is set (by default: Ctrl+C or SIGTERM).
+    `on_ready(collector, loop, stop)` is called once everything has been started."""
     import uvicorn
 
     from .collector import Collector
@@ -59,17 +61,20 @@ async def _run(cfg, simulate: bool) -> None:
     collector = Collector(cfg, hub, link_factory=factory)
     if simulate:
         collector.sim_body = body
-        collector.sleep.hold = lambda: None  # don't keep a development machine awake (config untouched)
+        collector.sleep.hold = lambda *a, **k: None  # don't keep a development machine awake (config untouched)
     from .analysis import Analyzer
     analyzer = Analyzer(cfg, collector)
     app = create_app(cfg, collector, hub, analyzer)
     server = uvicorn.Server(uvicorn.Config(app, host=cfg.host, port=cfg.port, log_config=None, ws="websockets"))
     server.install_signal_handlers = lambda: None  # handled below
     loop = asyncio.get_running_loop()
-    stop = asyncio.Event()
-    _stop_on_signals(loop, stop)
+    if stop is None:
+        stop = asyncio.Event()
+        _stop_on_signals(loop, stop)
     tasks = [loop.create_task(collector.run()), loop.create_task(server.serve()), loop.create_task(analyzer.run())]
     logging.getLogger("openholter").info("OpenHolter on http://%s:%s %s", cfg.host, cfg.port, "(simulator)" if simulate else "")
+    if on_ready:
+        on_ready(collector, loop, stop)
     await stop.wait()
     server.should_exit = True
     await collector.shutdown()

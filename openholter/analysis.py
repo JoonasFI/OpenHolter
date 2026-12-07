@@ -25,8 +25,9 @@ from .storage import list_session_dirs, read_meta, write_json_atomic
 
 log = logging.getLogger(__name__)
 
-ANALYSIS_VERSION = 6  # 4: premature beats from ECG R peaks + QRS morphology; 5: AF episodes, runs, adaptive threshold;
-# 6: local-threshold QRS detector with search-back, P wave required to be absent for an AF episode
+ANALYSIS_VERSION = 7  # 4: premature beats from ECG R peaks + QRS morphology; 5: AF episodes, runs, adaptive threshold;
+# 6: local-threshold QRS detector with search-back, P wave required to be absent for an AF episode;
+# 7: HRV from the ECG's R peaks (sub-sample timing), without the extra beats the ECG found
 
 
 def result_path(session_dir: Path) -> Path:
@@ -152,13 +153,20 @@ def run_analysis(session_dir_str: str, home_str: str) -> Dict[str, Any]:
             hours.append(row)
 
     step(0.85)
-    hrv = heart_rate_variability(s.rr_t, s.rr_ms, cls)
     if len(s.ecg_uv) > s.ecg_fs * 120:
         ect = ectopy_ecg(s.ecg_t, s.ecg_uv, s.ecg_fs, s.duration, s.no_contact, cls, t0)
     else:
         ect = ectopy(s.rr_t, s.rr_ms, cls, t0)
 
     r_peaks = ect.pop("_r_peaks", None)
+    hrv = None
+    if r_peaks is not None and len(r_peaks) > 100:
+        hrv = heart_rate_variability_ecg(refine_peaks(s.ecg_t, s.ecg_uv, s.ecg_fs, np.asarray(r_peaks, dtype=float)),
+                                         ect.get("events"), ect.get("af_episodes"), cls)
+        if hrv["rmssd_median"] is None:  # e.g. an ECG too noisy for its beats: the strap's own RR
+            hrv = None
+    if hrv is None:
+        hrv = heart_rate_variability(s.rr_t, s.rr_ms, cls)
     if r_peaks is not None:
         write_beats(d, np.asarray(r_peaks, dtype=float))
     result = {
@@ -173,6 +181,16 @@ def run_analysis(session_dir_str: str, home_str: str) -> Dict[str, Any]:
         "ectopy": ect,  # premature beats from the ECG (fallback: strap RR)
         "ves": None,  # stage 5: ECG morphology
     }
+    write_json_atomic(result_path(d), result)
+    step(0.92)
+    # breathing reads the beats and extra beats saved above; the recovery estimate reads breathing
+    try:
+        from .respiration import compute_respiration
+        resp = compute_respiration(d)
+    except Exception:  # breathing is an extra: the analysis stands without it
+        log.exception("breathing rate for %s", d.name)
+        resp = None
+    result["recovery"] = recovery_windows(hrv, sec, resp)
     write_json_atomic(result_path(d), result)
     step(1.0)
     prog.unlink()
@@ -301,12 +319,63 @@ def nn_mask(rr: np.ndarray) -> np.ndarray:
 
 
 def heart_rate_variability(rr_t: np.ndarray, rr_ms: np.ndarray, cls: Optional[np.ndarray]) -> Dict[str, Any]:
-    """RMSSD and SDNN in 5-minute windows from the strap's RR intervals."""
+    """RMSSD and SDNN in 5-minute windows from the strap's RR intervals (no usable ECG)."""
     if len(rr_ms) < 100:
         return {"windows": [], "source": "strap_rr", "filter": "median20"}
     order = np.argsort(rr_t, kind="stable")
     t, rr = rr_t[order], rr_ms[order]
-    nn = nn_mask(rr)
+    return _hrv_windows(t, rr, nn_mask(rr), cls, {"source": "strap_rr", "filter": "median20"})
+
+
+def refine_peaks(ecg_t: np.ndarray, ecg_uv: np.ndarray, fs: float, r_peaks: np.ndarray) -> np.ndarray:
+    """R-peak times between samples: a parabola through the peak sample and its neighbours.
+
+    At 130 Hz one sample is 7.7 ms, coarse next to RMSSD values of 20 ms; the parabola brings
+    the timing close to the strap's own 1 ms RR intervals (equal RMSSD in windows without extra beats).
+    """
+    from .beats import _movavg
+
+    if len(r_peaks) == 0 or len(ecg_t) < 3:
+        return np.asarray(r_peaks, dtype=float)
+    x = ecg_uv.astype(np.float64)
+    base = np.abs(x - _movavg(x, fs * 1.0))
+    i = np.clip(np.searchsorted(ecg_t, r_peaks), 1, len(ecg_t) - 2)
+    i = np.where(np.abs(ecg_t[i - 1] - r_peaks) < np.abs(ecg_t[i] - r_peaks), i - 1, i)
+    i = np.clip(i, 1, len(ecg_t) - 2)
+    y0, y1, y2 = base[i - 1], base[i], base[i + 1]
+    den = y0 - 2 * y1 + y2
+    off = np.zeros(len(i))
+    ok = np.abs(den) > 1e-9
+    off[ok] = np.clip(0.5 * (y0[ok] - y2[ok]) / den[ok], -0.5, 0.5)
+    step = (ecg_t[i + 1] - ecg_t[i - 1]) / 2
+    return ecg_t[i] + off * step
+
+
+def heart_rate_variability_ecg(r_peaks: np.ndarray, extra_beats: Any, af_episodes: Any,
+                               cls: Optional[np.ndarray]) -> Dict[str, Any]:
+    """RMSSD and SDNN from the ECG's R peaks. The intervals ending at an extra beat and the pause
+    after it are left out by the beat classification (the 20 % median rule lets about one in five
+    through), and so is irregular rhythm, where beat-to-beat variation is not HRV."""
+    r = np.asarray(r_peaks, dtype=float)
+    if len(r) < 101:
+        return {"windows": [], "source": "ecg", "filter": "median20+ectopy"}
+    t, rr = r[1:], np.diff(r) * 1000.0  # interval i ends at beat i + 1
+    bad = np.zeros(len(rr), dtype=bool)
+    ev = np.asarray(list(extra_beats or []), dtype=float)
+    k = np.searchsorted(r, ev - 0.05)  # the extra beat's index in r
+    k = k[(k < len(r)) & (np.abs(r[np.clip(k, 0, len(r) - 1)] - ev) < 0.1)]
+    bad[k[k >= 1] - 1] = True  # the short interval ending at the extra beat
+    bad[k[k < len(rr)]] = True  # the pause after it
+    for e in af_episodes or []:
+        bad |= (t >= e["start"]) & (t <= e["end"])
+    nn = nn_mask(rr) & ~bad
+    out = _hrv_windows(t, rr, nn, cls, {"source": "ecg", "filter": "median20+ectopy"})
+    out["extra_beats_removed"] = int(np.sum(bad & nn_mask(rr)))  # what the 20 % rule alone would have kept
+    return out
+
+
+def _hrv_windows(t: np.ndarray, rr: np.ndarray, nn: np.ndarray, cls: Optional[np.ndarray],
+                 how: Dict[str, Any]) -> Dict[str, Any]:
     pair = nn[1:] & nn[:-1]  # successive differences only between two normal beats
     d = np.diff(rr)
     windows = []
@@ -323,6 +392,7 @@ def heart_rate_variability(rr_t: np.ndarray, rr_ms: np.ndarray, cls: Optional[np
             continue
         row = {"t": float(w0), "rmssd": round(float(np.sqrt(np.mean(dd ** 2))), 1),
                "sdnn": round(float(np.std(rr[a:b][sel], ddof=1)), 1), "beats": int(n),
+               "hr": round(60000.0 / float(np.mean(rr[a:b][sel])), 1),
                "rejected": round(1 - float(sel.mean()), 3)}
         if cls is not None and len(cls):
             cc = cls[int(w0):int(min(len(cls), w0 + HRV_WINDOW_S))]
@@ -337,8 +407,7 @@ def heart_rate_variability(rr_t: np.ndarray, rr_ms: np.ndarray, cls: Optional[np
         if len(vals) >= 2:
             by_posture[name] = {"rmssd_median": round(float(np.median(vals)), 1), "windows": len(vals)}
     return {
-        "source": "strap_rr",
-        "filter": "median20",
+        **how,
         "window_s": HRV_WINDOW_S,
         "rmssd_median": round(float(np.median([w["rmssd"] for w in valid])), 1) if valid else None,
         "sdnn_median": round(float(np.median([w["sdnn"] for w in valid])), 1) if valid else None,
@@ -346,6 +415,35 @@ def heart_rate_variability(rr_t: np.ndarray, rr_ms: np.ndarray, cls: Optional[np
         "by_posture": by_posture,
         "windows": windows,
     }
+
+
+MOVING_SHARE_ACTIVE = 0.2  # a window with more of its seconds in movement than this is activity
+
+
+def recovery_windows(hrv: Dict[str, Any], sec: Dict[str, np.ndarray],
+                     resp: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Per 5-minute window what a recovery/load estimate needs: heart rate, ln RMSSD, the share of
+    seconds in movement (accelerometer), posture and breathing rate. Stage 2: values only."""
+    moving = np.asarray(sec.get("moving", np.zeros(0)), dtype=bool)
+    have = np.asarray(sec.get("have", np.zeros(0)), dtype=bool)
+    rows_r = [r for r in ((resp or {}).get("rows") or []) if r.get("rate") is not None]
+    rt = np.array([r["t"] for r in rows_r], dtype=float)
+    rv = np.array([r["rate"] for r in rows_r], dtype=float)
+    out = []
+    for w in hrv.get("windows") or []:
+        a, b = int(w["t"]), int(w["t"] + HRV_WINDOW_S)
+        h = have[a:b] if len(have) else np.zeros(0, dtype=bool)
+        row: Dict[str, Any] = {"t": w["t"], "hr": w.get("hr"), "rmssd": w["rmssd"],
+                               "ln_rmssd": round(float(np.log(w["rmssd"])), 3) if w["rmssd"] else None,
+                               "moving": round(float(moving[a:b][h].mean()), 3) if h.sum() > HRV_WINDOW_S * 0.5 else None}
+        if w.get("posture"):
+            row["posture"] = w["posture"]
+        if len(rt):
+            m = (rt >= a) & (rt < b)
+            if m.sum() >= 3:
+                row["breath"] = round(float(np.median(rv[m])), 1)
+        out.append(row)
+    return {"version": 1, "window_s": HRV_WINDOW_S, "source": hrv.get("source"), "windows": out}
 
 
 # --------------------------------------------------------------------------- manager (server process)
@@ -406,6 +504,8 @@ class Analyzer:
     def _overdue(self) -> bool:
         if not self.cfg.analysis_time:
             return False
+        if self.cfg.analysis_time == "end":
+            return True
         now = datetime.now()
         hh, mm = (int(x) for x in self.cfg.analysis_time.split(":"))
         return now >= now.replace(hour=hh, minute=mm, second=0, microsecond=0)
@@ -476,6 +576,18 @@ class Analyzer:
                 log.info("trash: purged %d recording(s) older than 30 days", n)
         at = self.cfg.analysis_time
         if not at:
+            return
+        if at == "end":
+            # as soon as a recording ends; a failed one waits for the button instead of retrying forever
+            if self.collector.session is None and not self.queue and self.running is None:
+                n = 0
+                for d in reversed(list_session_dirs(self.cfg.sessions_dir)):
+                    meta = read_meta(d) or {}
+                    if meta.get("state") == "closed" and d.name not in self.errors and self.needs_analysis(d, meta):
+                        self.request(d.name)
+                        n += 1
+                if n:
+                    log.info("analysis after recording: %d queued", n)
             return
         now = datetime.now()
         hh, mm = (int(x) for x in at.split(":"))

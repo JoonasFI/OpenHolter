@@ -388,6 +388,55 @@ def test_detector_recovers_from_movement_artefact():
     assert 230 < len(after) < 245  # 240 beats after the artefact
 
 
+
+def test_hrv_from_ecg_leaves_extra_beats_out():
+    from openholter.analysis import heart_rate_variability_ecg, refine_peaks
+
+    rng = np.random.default_rng(3)
+    rr = 1000 + rng.normal(0, 25, 1800)  # ms, true RMSSD about 35 ms
+    true_rmssd = float(np.sqrt(np.mean(np.diff(rr) ** 2)))
+    r = np.concatenate([[1.0], 1.0 + np.cumsum(rr) / 1000])
+    extra = []
+    for k in range(40, len(r) - 2, 45):  # an extra beat 15 % early, then a full compensatory pause
+        r[k] -= 0.15 * (r[k] - r[k - 1])
+        extra.append(float(r[k]))
+    hrv = heart_rate_variability_ecg(r, extra, [], None)
+    assert hrv["source"] == "ecg" and hrv["extra_beats_removed"] > 0
+    assert abs(hrv["rmssd_median"] - true_rmssd) < 3, (hrv["rmssd_median"], true_rmssd)
+    # an irregular-rhythm episode is left out as well
+    hrv_af = heart_rate_variability_ecg(r, extra, [{"start": 0.0, "end": 900.0}], None)
+    assert hrv_af["rejected_share"] > hrv["rejected_share"] + 0.4
+
+    # sub-sample timing: a sampled Gaussian peak is located to well within one sample
+    fs = 130.0
+    t = np.arange(0, 10, 1 / fs)
+    peaks = np.array([2.0031, 4.5077, 7.2049])
+    x = sum(1000 * np.exp(-((t - p) / 0.012) ** 2) for p in peaks)
+    nearest = t[np.round(peaks * fs).astype(int)]
+    got = refine_peaks(t, x, fs, nearest)
+    assert np.max(np.abs(got - peaks)) < 0.0015
+
+
+
+def test_recovery_window_values():
+    from openholter.analysis import recovery_windows
+
+    hrv = {"source": "ecg", "windows": [
+        {"t": 0.0, "rmssd": 30.0, "hr": 60.0, "posture": "supine"},
+        {"t": 300.0, "rmssd": None, "hr": None},
+        {"t": 600.0, "rmssd": 12.0, "hr": 80.0}]}
+    moving = np.zeros(900, dtype=bool)
+    moving[600:700] = True  # a third of the last window in movement
+    sec = {"moving": moving, "have": np.ones(900, dtype=bool)}
+    resp = {"rows": [{"t": float(x), "rate": 12.0} for x in range(30, 300, 30)] + [{"t": 650.0, "rate": None}]}
+    w = recovery_windows(hrv, sec, resp)["windows"]
+    assert len(w) == 3
+    assert abs(w[0]["ln_rmssd"] - np.log(30)) < 1e-3 and w[0]["moving"] == 0 and w[0]["breath"] == 12.0
+    assert w[0]["posture"] == "supine"
+    assert w[1]["ln_rmssd"] is None
+    assert abs(w[2]["moving"] - 1 / 3) < 0.01 and "breath" not in w[2]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

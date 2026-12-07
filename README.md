@@ -4,7 +4,7 @@
 
 🇫🇮 [Suomeksi](README.fi.md)
 
-**Latest version: 0.6.1 (analysis version 6).** [What changed](CHANGELOG.md) · [Releases](https://github.com/JoonasFI/OpenHolter/releases)
+**Latest version: 0.7.0 (analysis version 7).** [What changed](CHANGELOG.md) · [Releases](https://github.com/JoonasFI/OpenHolter/releases)
 
 ![Live view](docs/screenshots/en/live.png)
 
@@ -88,9 +88,11 @@ Open it from **Viewer** in the top bar or from a recording's page.
 | ![A recording](docs/screenshots/en/recording.png) | ![Recordings and trends](docs/screenshots/en/recordings.png) |
 | **A recording:** posture, heart rate and ECG timeline, symptom marks, the ECG at full resolution with VES marked, and the analysis by posture. | **Recordings and trends** across recordings. |
 | ![PDF report](docs/screenshots/en/pdf.png) | ![Settings](docs/screenshots/en/settings.png) |
-| **PDF report** for your doctor: summary, ECG strips at 25 mm/s and full disclosure of the whole recording. | **Settings** in the browser: lock your own strap, automatic recording, sleep prevention, daily analysis, trash. |
+| **PDF report** for your doctor: summary, ECG strips at 25 mm/s and full disclosure of the whole recording. | **Settings:** theme, lock your own strap, automatic recording, sleep prevention, when to analyse, trash. |
 | ![Posture calibration](docs/screenshots/en/calibration.png) | ![Phone](docs/screenshots/en/mobile.png) |
-| **Posture calibration** with a 3D figure; the phone works as a remote control. | **On the phone:** check the signal and press *I felt an extra beat* when you feel one. |
+| **Posture calibration** with a 3D figure; the phone works as a remote control. | **On the phone:** contact, recording and heart rate at a glance; press *I felt an extra beat* when you feel one. |
+| ![Light theme](docs/screenshots/en/light.png) | |
+| **Light theme:** automatic with the operating system, or pick dark or light. | |
 
 ## Features
 
@@ -125,6 +127,9 @@ We publish the weaknesses with the same care as the strengths. In version 6:
 - **Different device, different lead.** The reference databases were recorded with Holter devices using limb leads.
   The H10 records one chest lead at 130 Hz, which shows P waves and QRS shape less clearly than a 12-lead ECG.
   The accuracy with the strap itself has not yet been measured against a reference.
+- **No ST analysis.** Polar gives the H10's ECG bandwidth as 0.7–40 Hz. A high-pass filter that high distorts the ST segment
+  (diagnostic ECG uses 0.05 Hz), so ST elevation or depression cannot be judged from the strap's ECG. OpenHolter does not
+  analyse ST, and an apparent ST change in the trace should not be read as one. Beat detection is not affected.
 - **What this means in practice:** the automatic marks guide where to look; they do not replace looking.
   A missed extra beat is still in the trace, just not highlighted. That is why the full ECG is in the report and why
   symptom marks matter: they point to the moments worth checking.
@@ -195,7 +200,10 @@ separate low-priority process.
 ```
 
 Every record holds the wall-clock time (`time.time_ns`), a monotonic time and the raw PMD or HR notification as it was received.
-Sample spacing comes from the H10's own clock (~130.0x Hz); wall-clock time is fitted to it per connection with drift correction.
+Sample timing comes from the H10's own clock, not from an assumed 130 Hz: Polar specifies 130 Hz ± 2 % (± 5 % at extreme
+temperatures), so the actual rate is measured from the strap's timestamps for every connection. The strap's clock also drifts
+against the computer's and resets when the strap switches off, so wall-clock time is fitted to it per connection with a linear
+drift correction. Over a night the error stays within a fraction of a second instead of growing to minutes.
 The gzip stream is flushed every 2 s, so a crash loses at most a couple of seconds, and even an unfinished file can be read.
 About 2 MB per hour.
 
@@ -213,7 +221,22 @@ The simulator produces the same bytes as the H10, so the whole chain from the pa
 A simulated recording has posture changes, extra beats, an electrode coming loose and a Bluetooth gap; the true times
 of the extra beats are written to `simulation_truth.json`.
 
-## Installation (macOS)
+## Installation: the Mac app (easiest)
+
+1. Download `OpenHolter-<version>.dmg` from the [releases](https://github.com/JoonasFI/OpenHolter/releases) and drag OpenHolter to Applications.
+   The app is signed and notarized by Apple. It needs an Apple Silicon Mac (M1 or newer).
+2. Open OpenHolter. macOS asks for Bluetooth permission; allow it. The app also asks whether to start at login.
+3. Moisten the strap's electrodes and put it on. The Live view opens in a window of its own, and recording starts once the strap is on the skin.
+
+The app lives in the menu bar (an ECG trace icon). From there you can see its state and open the recordings folder and the log.
+Recordings go to `~/Library/Application Support/OpenHolter` (or `~/openholter-data` if that already exists).
+By default the interface is visible on this computer only (`"host": "127.0.0.1"` in `config.json` in the recordings folder). Phone access (the address and a password) cannot be set up from the app yet; that comes in a later version.
+
+A Windows app is coming. Until then, install on Windows through Python (below).
+
+## Installation (macOS, as a background service)
+
+For a separate computer that records on its own (a Mac mini on a shelf, say), without the app:
 
 **1. Python.** Python 3.9 or newer. On macOS the Command Line Tools Python works; python.org's installer is fine too.
 
@@ -271,7 +294,7 @@ System Settings → Privacy & Security → Bluetooth → add that `Python.app` (
 
 ### Sleep
 
-By default (`prevent_sleep: "always"`) the app keeps the computer awake while it runs (macOS `caffeinate`, Windows
+By default (`prevent_sleep: "always"`; in the Mac app `"plugged"`, only on the charger) the app keeps the computer awake while it runs (macOS `caffeinate`, Windows
 `SetThreadExecutionState`, Linux `systemd-inhibit`), so a strap put on later is noticed. The display may still turn off.
 With `"recording"` sleep is prevented only during a recording.
 

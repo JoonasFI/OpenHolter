@@ -7,6 +7,23 @@ Tallenteet analysoidaan aina raakadatasta, joten uusi analyysiversio koskee myö
 
 Luvut ovat herkkyys / osuvuus. Heikentyneet tulokset kerrotaan yhtä tarkasti kuin parantuneet. Menetelmä ja tallennekohtaiset taulukot: [docs/VALIDATION.md](docs/VALIDATION.md).
 
+## 0.7.0: Mac-sovellus, vaalea teema, tarkempi sykevälivaihtelu
+
+**Analyysiversio 7:** lisälyöntien määrät ja luokat eivät muutu. Sykevälivaihtelu (RMSSD, SDNN) lasketaan uudella tavalla, joten sen luvut voivat muuttua erityisesti jaksoissa, joissa on paljon lisälyöntejä. Vanhat tallenteet analysoidaan uudelleen automaattisesti.
+
+- **Mac-sovellus:** allekirjoitettu ja Applen notarisoima OpenHolter.app (Apple Silicon). Sovellus asuu valikkorivillä, avaa käyttöliittymän omaan ikkunaansa ilman selaimen palkkeja ja kysyy ensimmäisellä kerralla, käynnistetäänkö se kirjautuessa. Valikosta näkee tilan ja avaa tallenteiden kansion, lokin ja projektin sivun. Lopettaminen kesken tallennuksen kysyy varmistuksen. Uuden asennuksen oletukset: käyttöliittymä näkyy vain tällä koneella, lepotila estetään vain laturissa ja analyysi ajetaan heti tallennuksen päätyttyä.
+- **Vaalea teema:** Asetuksissa valinta automaattinen (käyttöjärjestelmän mukaan), tumma tai vaalea.
+- **Sykevälivaihtelu EKG:stä:** RMSSD ja SDNN lasketaan nyt EKG:n R-piikeistä, joiden ajankohta tarkennetaan näytteiden välille. Pois jätetään lisälyöntien tunnistuksen löytämät lisälyönnit ja niiden tauot sekä epäsäännöllisen rytmin jaksot. Aiempi 20 %:n suodatin päästi noin joka viidennen lisälyönnin läpi, ja ne kasvattivat RMSSD:tä jaksoissa, joissa lisälyöntejä oli paljon (testitallenteessa jopa 5,5 ms). Lisälyönnittömissä jaksoissa tulos vastaa vyön omia RR-välejä (korrelaatio 0,96).
+- **Eteisvärinähuomautus:** jos analyysi löytää epäsäännöllisen rytmin jakson, joka sopii eteisvärinään, tallenteen analyysiin tulee huomautus. Siinä on linkit jaksoihin, muistutus siitä, ettei kyse ole diagnoosista, ja ohje milloin soittaa 112 ja mistä saa neuvoa.
+- **Lyöntipiippaus:** Live-näkymän Syke-kohdan kaiutinnapista piippaus jokaisesta lyönnistä EKG-käyrän tahdissa. Oletuksena pois päältä.
+- **Lopetuksen varmistus:** tallennuksen Lopeta-nappi kysyy varmistuksen, koska se on puhelimessa lähellä lisälyöntinappia.
+- **Puhelimen Live-näkymä tiiviimmäksi:** ylimpänä kontakti ja Bluetooth yhdellä rivillä, sitten tallennus ja Lopeta, lisälyöntinappi ja yksi iso sykeruutu. Toistuvat kortit, otsikko ja tallennuspilleri on piilotettu, ja välilehdet vierivät sivuttain.
+- **Kalibroimaton asento** näkyy Live-näkymässä keltaisena, ja Kalibroi-nappi on korostettu.
+- **Analyysin ajankohta:** uusi vaihtoehto "heti tallennuksen jälkeen" kellonajan ja käsin ajamisen rinnalle. Lepotilan esto uudella vaihtoehdolla "laturissa".
+- Asetuksiin varoitus, jos käyttöliittymä näkyy lähiverkossa ilman salasanaa.
+- Menetelmäsivulle ja README:hen: EKG:n kaista (0,7–40 Hz) ei sovellu ST-tason arviointiin, ja vyön kellon ryömintä korjataan yhteyskohtaisesti.
+- Analyysi tallentaa jokaisesta viiden minuutin jaksosta sykkeen, sykevälivaihtelun, liikkeen, asennon ja hengitystiheyden. Tämä on pohja tulevalle palautumisen ja kuormituksen arviolle, eikä sitä vielä näytetä.
+
 ## 0.6.1: hengitystiheys analyysiin
 
 - Tallenteen analyysiin hengitystiheys: keskiarvo, keskihajonta, vaihteluväli (10.–90. persentiili), mediaani ja kuinka suuri osa minuuteista sai arvion. Menetelmäsivulle selitys hengitystiheyden laskemisesta.

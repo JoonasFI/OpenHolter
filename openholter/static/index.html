@@ -4,6 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070b12">
+  <meta name="color-scheme" content="dark light">
+  <script>
+    // theme before the first paint (no flash): "auto" (default) follows the OS, or "dark" / "light"
+    (function () {
+      var pref = "auto";
+      try { pref = localStorage.getItem("openholter.theme") || "auto"; } catch (e) {}
+      var light = pref === "light" || (pref !== "dark" && !!window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches);
+      document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
+    })();
+  </script>
   <title>OpenHolter</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff5470' d='M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/app.css">
@@ -14,7 +24,7 @@
       <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <path d="M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z" fill="#ff5470" opacity=".18"/>
         <path d="M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z" stroke="#ff5470" stroke-width="1.8"/>
-        <path d="M4 16h6l2-4 3 9 3-12 2.5 7H28" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M4 16h6l2-4 3 9 3-12 2.5 7H28" style="stroke: var(--logo-line)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       OpenHolter
     </a>

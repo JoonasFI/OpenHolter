@@ -6,6 +6,72 @@
 const $ = (sel, el = document) => el.querySelector(sel);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const isEyesaver = () => document.documentElement.classList.contains("eyesaver");
+const tint = (name, a) => `rgba(${css(name)}, ${a})`; // an "r, g, b" theme variable at alpha a
+
+// Colour theme: "auto" (default, follows the OS), "dark" or "light". index.html sets data-theme
+// on <html> before the first paint; this keeps it up to date and redraws the canvases.
+const Theme = {
+  KEY: "openholter.theme",
+  mq: window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null,
+  pref() {
+    try { const v = localStorage.getItem(this.KEY); return v === "dark" || v === "light" ? v : "auto"; } catch { return "auto"; }
+  },
+  resolved() { const p = this.pref(); return p !== "auto" ? p : this.mq && this.mq.matches ? "light" : "dark"; },
+  apply() {
+    const th = this.resolved(), root = document.documentElement, changed = root.dataset.theme !== th;
+    root.dataset.theme = th;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = th === "light" ? "#f3f5f9" : "#070b12";
+    if (!changed) return;
+    // canvases read their colours from CSS variables when drawn: redraw them all
+    window.dispatchEvent(new Event("resize"));
+    if (typeof current !== "undefined" && current && current.onTheme) current.onTheme();
+  },
+  set(p) {
+    try { localStorage.setItem(this.KEY, p); } catch { /* private mode: not remembered */ }
+    this.apply();
+  },
+  init() {
+    this.apply();
+    if (this.mq) {
+      const onOs = () => { if (this.pref() === "auto") this.apply(); };
+      if (this.mq.addEventListener) this.mq.addEventListener("change", onOs); else if (this.mq.addListener) this.mq.addListener(onOs);
+    }
+    window.addEventListener("storage", (e) => { if (e.key === this.KEY) this.apply(); }); // changed in another tab
+  },
+};
+
+// A short beep for each R peak on the Live ECG, as it is drawn. Off by default, remembered per
+// browser. Browsers allow sound only after a tap or click on the page, so a page reloaded with
+// the beep on stays silent until the first one.
+const Beep = {
+  KEY: "openholter.beep",
+  ctx: null,
+  on() { try { return localStorage.getItem(this.KEY) === "1"; } catch { return false; } },
+  set(on) {
+    try { localStorage.setItem(this.KEY, on ? "1" : "0"); } catch { /* private mode: not remembered */ }
+    if (on) this.unlock();
+  },
+  unlock() {
+    try {
+      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (this.ctx.state === "suspended") this.ctx.resume();
+    } catch { this.ctx = null; }
+  },
+  play() {
+    if (!this.on() || document.hidden) return;
+    const c = this.ctx; if (!c || c.state !== "running") return;
+    const o = c.createOscillator(), g = c.createGain(), t0 = c.currentTime;
+    o.type = "sine"; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.07);
+    o.connect(g).connect(c.destination);
+    o.start(t0); o.stop(t0 + 0.08);
+  },
+};
+// the first tap or click anywhere lets a remembered beep sound
+for (const ev of ["pointerdown", "keydown"]) document.addEventListener(ev, () => { if (Beep.on()) Beep.unlock(); }, { capture: true });
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -83,6 +149,11 @@ const STATE_TEXT = {
 };
 
 // ------------------------------------------------------------------ live connection (global)
+
+// The measured sample rate, and the display filter, which a phone leaves out for room.
+function fsMeta(fs) {
+  return `${fs} Hz<span class="fs-filt"> · ${t("näyttösuodatin {0} Hz", dec(0.4, 1))}</span>`;
+}
 
 const Live = {
   ws: null, status: null, listeners: new Set(), retry: 500,
@@ -252,7 +323,7 @@ class Sweep {
     const mid = h * 0.56;
     drawPaper(ctx, w, h, pxPerSec, pxPerMv, 0, mid);
     const gap = Math.round(this.fs * 0.25);
-    const color = css("--ecg");
+    const color = css("--ecg-trace"), glow = css("--trace-glow") !== "0";
     ctx.lineJoin = "round"; ctx.lineCap = "round";
     // Phosphor look: the freshly written trace is bright and glows, older trace fades
     // towards the eraser. Drawn newest→oldest in chunks, each with its own alpha.
@@ -262,7 +333,7 @@ class Sweep {
       const v = this.buf[i];
       return Number.isNaN(v) ? null : [(i / this.n) * w, mid - (v / 1000) * pxPerMv, i];
     };
-    for (const pass of [0, 1]) {
+    for (const pass of glow ? [0, 1] : [1]) { // no halo on light ECG paper
       ctx.strokeStyle = color;
       ctx.lineWidth = pass ? 1.8 : 6;
       for (let c = 0; c < chunks; c++) {
@@ -288,14 +359,18 @@ class Sweep {
     const hi = (this.pos - 1 + this.n) % this.n;
     if (!Number.isNaN(this.buf[hi])) {
       const x = (hi / this.n) * w, y = mid - (this.buf[hi] / 1000) * pxPerMv;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, 14);
-      g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(0.25, color); g.addColorStop(1, "rgba(255,84,112,0)");
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+      if (glow) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 14);
+        g.addColorStop(0, tint("--pen-rgb", ".95")); g.addColorStop(0.25, color); g.addColorStop(1, tint("--ecg-rgb", "0"));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+      } else { // light paper: a small red pen tip instead of a glowing one
+        ctx.fillStyle = css("--ecg"); ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
     }
     // scale bar: 1 mV / 0.2 s
-    ctx.strokeStyle = "rgba(232,237,247,.55)"; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = tint("--ink-rgb", ".55"); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(14, mid + pxPerMv * 0.5); ctx.lineTo(14, mid - pxPerMv * 0.5); ctx.stroke();
-    ctx.fillStyle = "rgba(232,237,247,.55)"; ctx.font = "11px " + css("--mono");
+    ctx.fillStyle = tint("--ink-rgb", ".55"); ctx.font = "11px " + css("--mono");
     ctx.fillText("1 mV", 20, mid - pxPerMv * 0.5 + 10);
   }
   hasData() { return this.buf.some((v) => !Number.isNaN(v)); }
@@ -328,7 +403,7 @@ class Tacho {
     }
     for (let s = 0; s <= this.span; s += 30) ctx.fillText(s ? `−${s} s` : t("nyt"), X(now - s) - (s ? 14 : 18), h - 4);
     if (!this.beats.length) return;
-    ctx.strokeStyle = "rgba(110,168,255,.35)"; ctx.lineWidth = 1.2; ctx.beginPath();
+    ctx.strokeStyle = tint("--hr-rgb", ".35"); ctx.lineWidth = 1.2; ctx.beginPath();
     this.beats.forEach((b, i) => (i ? ctx.lineTo(X(b[0]), Y(b[1])) : ctx.moveTo(X(b[0]), Y(b[1]))));
     ctx.stroke();
     this.beats.forEach((b, i) => {
@@ -342,19 +417,19 @@ class Tacho {
 }
 
 function orientationSvg(g) {
-  if (!g) return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(148,170,210,.2)"/></svg>`;
+  if (!g) return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" style="stroke: rgba(var(--line-rgb), .2)"/></svg>`;
   const n = Math.hypot(...g) || 1;
   const [x, y, z] = g.map((v) => v / n);
   const px = 50 + x * 38, py = 50 - y * 38;
   const front = z >= 0;
   return `<svg viewBox="0 0 100 100">
     <defs><radialGradient id="og" cx="35%" cy="30%"><stop offset="0" stop-color="rgba(124,140,255,.25)"/><stop offset="1" stop-color="rgba(124,140,255,.02)"/></radialGradient></defs>
-    <circle cx="50" cy="50" r="44" fill="url(#og)" stroke="rgba(148,170,210,.25)"/>
-    <ellipse cx="50" cy="50" rx="44" ry="13" fill="none" stroke="rgba(148,170,210,.12)"/>
-    <ellipse cx="50" cy="50" rx="13" ry="44" fill="none" stroke="rgba(148,170,210,.12)"/>
-    <line x1="50" y1="50" x2="${px}" y2="${py}" stroke="#7c8cff" stroke-width="2" stroke-linecap="round" opacity="${front ? 1 : 0.45}"/>
-    <circle cx="${px}" cy="${py}" r="${front ? 6 : 4.5}" fill="${front ? "#7c8cff" : "none"}" stroke="#7c8cff" stroke-width="2"/>
-    <circle cx="50" cy="50" r="2.5" fill="rgba(232,237,247,.7)"/>
+    <circle cx="50" cy="50" r="44" fill="url(#og)" style="stroke: rgba(var(--line-rgb), .25)"/>
+    <ellipse cx="50" cy="50" rx="44" ry="13" fill="none" style="stroke: rgba(var(--line-rgb), .12)"/>
+    <ellipse cx="50" cy="50" rx="13" ry="44" fill="none" style="stroke: rgba(var(--line-rgb), .12)"/>
+    <line x1="50" y1="50" x2="${px}" y2="${py}" style="stroke: var(--p-a)" stroke-width="2" stroke-linecap="round" opacity="${front ? 1 : 0.45}"/>
+    <circle cx="${px}" cy="${py}" r="${front ? 6 : 4.5}" style="fill: ${front ? "var(--p-a)" : "none"}; stroke: var(--p-a)" stroke-width="2"/>
+    <circle cx="50" cy="50" r="2.5" style="fill: rgba(var(--ink-rgb), .7)"/>
   </svg>`;
 }
 
@@ -367,31 +442,32 @@ const LivePage = {
         <button class="btn primary sym-btn" id="lv-sym" hidden><svg viewBox="0 0 32 32" width="18" height="18"><path fill="currentColor" d="M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z"/></svg>${t("Tunsin lisälyönnin")}</button>
       </div>
       <div class="glance fade-in" id="lv-glance">
-        <div class="g-tile" id="gl-q"><div class="k">${t("Kontakti")}</div><div class="v">–</div></div>
-        <div class="g-tile" id="gl-bt"><div class="k">Bluetooth</div><div class="v">–</div></div>
-        <div class="g-tile"><div class="k">${t("Syke")}</div><div class="v"><span class="num" id="gl-bpm">–</span> <small>bpm</small></div></div>
-        <div class="g-tile"><div class="k">${t("Asento")}</div><div class="v" id="gl-pos">–</div></div>
-        <div class="g-tile" id="gl-rec"><div class="k">${t("Tallennus")}</div><div class="v">–</div></div>
+        <div class="g-sig"><span class="g-chip" id="gl-q"><i></i>${t("Kontakti")} <b class="v">–</b></span><span class="g-chip" id="gl-bt"><i></i>Bluetooth <b class="v">–</b></span></div>
+        <div class="g-tile" id="gl-rec"><div class="k">${t("Tallennus")}</div><div class="g-rec-row"><div class="v">–</div><span class="spacer"></span><button class="btn sm" id="gl-stop" hidden>■ ${t("Lopeta")}</button></div></div>
         <button class="btn primary big-sym" id="gl-start" hidden>● ${t("Aloita tallennus")}</button>
         <button class="btn primary sym-btn big-sym" id="gl-sym" hidden><svg viewBox="0 0 32 32" width="18" height="18"><path fill="currentColor" d="M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z"/></svg>${t("Tunsin lisälyönnin")}</button>
+        <div class="g-tile g-hr"><div class="k g-k-row">${t("Syke")}<button class="beep-btn" data-beep aria-pressed="${Beep.on()}" title="${t("Piippaus jokaisesta lyönnistä")}" aria-label="${t("Piippaus jokaisesta lyönnistä")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div>
+          <div class="g-hr-row"><div class="v"><span class="num" id="gl-bpm">–</span> <small>bpm</small></div>
+            <div class="g-sub"><div>RR <b class="num" id="gl-rr">–</b></div><div>${t("Vaihtelu 60 s")} <b class="num" id="gl-rmssd">–</b></div></div></div></div>
+        <div class="g-tile g-pos"><div class="k">${t("Asento")}</div><div class="v" id="gl-pos">–</div></div>
       </div>
       <section class="card monitor fade-in">
         <div class="card-head">
           <span class="card-title">${t("EKG · viimeiset 10 s")}</span>
-          <span class="meta" id="lv-fs">${t("{0} Hz · näyttösuodatin {1} Hz", 130, dec(0.4, 1))}</span>
+          <span class="meta" id="lv-fs">${fsMeta(130)}</span>
         </div>
         <canvas id="lv-ecg"></canvas>
         <div class="monitor-empty" id="lv-empty"><div><div class="big">${t("Odotetaan signaalia")}</div><div id="lv-empty-sub">${t("Pue vyö ja kostuta elektrodit. Yhteys muodostuu automaattisesti.")}</div></div></div>
       </section>
       <div class="grid cols-3 fade-in" style="margin-top:18px">
-        <section class="card">
-          <div class="card-head"><span class="card-title">${t("Syke")}</span></div>
+        <section class="card lv-hr-card">
+          <div class="card-head"><span class="card-title">${t("Syke")}</span><span class="spacer"></span><button class="beep-btn" data-beep aria-pressed="${Beep.on()}" title="${t("Piippaus jokaisesta lyönnistä")}" aria-label="${t("Piippaus jokaisesta lyönnistä")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div>
           <div class="bpm"><span class="value num" id="lv-bpm">–</span><span class="unit">bpm</span>
             <svg class="heart" id="lv-heart" viewBox="0 0 32 32"><path fill="currentColor" d="M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z"/></svg>
           </div>
           <div class="substats"><div>RR<b class="num" id="lv-rr">–</b></div><div>${t("Vaihtelu 60 s")}<b class="num" id="lv-rmssd">–</b></div></div>
         </section>
-        <section class="card">
+        <section class="card lv-sig-card">
           <div class="card-head"><span class="card-title">${t("Signaali")}</span>${infoLink("signaali")}</div>
           <div class="sig-row"><span class="sig-k">${t("Elektrodikontakti")}</span>
             <div class="quality q-none" id="lv-q"><div class="bars"><i></i><i></i><i></i><i></i></div><div class="label">–</div></div></div>
@@ -400,7 +476,7 @@ const LivePage = {
             <div class="quality q-none" id="lv-bt"><div class="bars"><i></i><i></i><i></i><i></i></div><div class="label">–</div></div></div>
           <div class="hint" id="lv-bt-hint">&nbsp;</div>
         </section>
-        <section class="card">
+        <section class="card lv-rec-card">
           <div class="card-head"><span class="card-title">${t("Tallennus")}</span></div>
           <div id="lv-rec"></div>
         </section>
@@ -417,6 +493,7 @@ const LivePage = {
         <div class="fig-stage" id="lv-fig"><div class="fig-fallback" id="lv-orient">${orientationSvg(null)}</div>
           <div class="fig-overlay"><div class="posture-name" id="lv-pos">–</div><div class="vals num" id="lv-g"></div></div>
           <div class="fig-hint" id="lv-fighint"></div></div>
+        <div class="hint" id="lv-calhint" hidden>${t("Ilman kalibrointia asennot näkyvät ryhminä A–D. Kalibrointi vie noin minuutin.")}</div>
         <button class="btn sm" id="lv-cal">${t("Kalibroi asento")}</button>
       </section>
       </div>`;
@@ -431,8 +508,16 @@ const LivePage = {
     $("#lv-cal").onclick = () => Calib.open();
     for (const id of ["#lv-sym", "#gl-sym"]) $(id).onclick = (e) => markSymptom(e.currentTarget);
     $("#gl-start").onclick = () => api("/api/recording/start", { method: "POST" });
+    $("#gl-stop").onclick = () => stopRecording();
     const heart = $("#lv-heart");
-    this.sweep = new Sweep($("#lv-ecg"), () => { heart.classList.add("beat"); setTimeout(() => heart.classList.remove("beat"), 140); });
+    this.sweep = new Sweep($("#lv-ecg"), () => {
+      heart.classList.add("beat"); setTimeout(() => heart.classList.remove("beat"), 140);
+      if (!this.noContact) Beep.play();
+    });
+    document.querySelectorAll("[data-beep]").forEach((b) => (b.onclick = () => {
+      Beep.set(!Beep.on());
+      document.querySelectorAll("[data-beep]").forEach((x) => x.setAttribute("aria-pressed", String(Beep.on())));
+    }));
     this.tacho = new Tacho($("#lv-tacho"));
     this.off = Live.on((m) => this.onMsg(m));
     if (Live.status) this.onMsg(Live.status);
@@ -451,7 +536,7 @@ const LivePage = {
       if (this.noContact) return; // nothing measured until the strap is worn
       this.sweep.setFs(m.fs); this.sweep.push(m.v);
       if (m.quality) this.renderQuality(m.quality);
-      $("#lv-fs").textContent = t("{0} Hz · näyttösuodatin {1} Hz", dec(m.fs, 2), dec(0.4, 1));
+      $("#lv-fs").innerHTML = fsMeta(dec(m.fs, 2));
     } else if (m.type === "backlog") {
       if (m.hr && m.hr.contact === false) this.setContact(false);
       this.sweep.setFs(m.fs || 130);
@@ -470,7 +555,7 @@ const LivePage = {
     } else if (m.type === "status") {
       this.renderRec(m);
       this.renderLink(m.link || { level: "none" });
-      $("#lv-calmeta").textContent = m.calibration_id ? t("kalibroitu {0}", calLabel(m.calibration_id)) : t("kalibroimaton");
+      this.renderCalibration(m.calibration_id);
       if (m.state !== "streaming") { this.renderQuality("none"); $("#lv-bpm").textContent = "–"; $("#gl-bpm").textContent = "–"; }
       this.setContact(m.state === "streaming" ? m.contact : null);
       if (!this.noContact) $("#lv-empty-sub").textContent = m.state === "streaming" ? t("Signaali tulossa…")
@@ -478,20 +563,28 @@ const LivePage = {
         : t("Pue vyö ja kostuta elektrodit. Yhteys muodostuu automaattisesti.");
     }
   },
+  renderCalibration(id) {
+    // uncalibrated is not an error (postures show as groups A–D), so a yellow note and a clear action, not red
+    const meta = $("#lv-calmeta");
+    meta.textContent = id ? t("kalibroitu {0}", calLabel(id)) : t("kalibroimaton");
+    meta.classList.toggle("status-chip", !id); meta.classList.toggle("warn", !id);
+    $("#lv-cal").classList.toggle("primary", !id);
+    $("#lv-calhint").hidden = !!id;
+  },
   renderHr(bpm, rr) {
     if (this.noContact) bpm = null;
     $("#lv-bpm").textContent = bpm || "–";
     $("#lv-bpm").classList.toggle("nil", !bpm);
     $("#gl-bpm").textContent = bpm || "–";
-    if (this.noContact) { $("#lv-rr").textContent = "–"; $("#lv-rmssd").textContent = "–"; return; }
-    if (rr && rr.length) $("#lv-rr").innerHTML = `${Math.round(rr[rr.length - 1][1])} <span class="faint">ms</span>`;
+    if (this.noContact) { for (const id of ["#lv-rr", "#lv-rmssd", "#gl-rr", "#gl-rmssd"]) $(id).textContent = "–"; return; }
+    if (rr && rr.length) $("#lv-rr").innerHTML = $("#gl-rr").innerHTML = `${Math.round(rr[rr.length - 1][1])} <span class="faint">ms</span>`;
   },
   renderRmssd() {
-    if (this.noContact) { $("#lv-rmssd").textContent = "–"; return; }
+    if (this.noContact) { $("#lv-rmssd").textContent = $("#gl-rmssd").textContent = "–"; return; }
     const b = this.tacho.beats.filter((x) => x[0] > Date.now() / 1000 - 60).map((x) => x[1]);
     if (b.length < 5) return;
     let s = 0; for (let i = 1; i < b.length; i++) s += (b[i] - b[i - 1]) ** 2;
-    $("#lv-rmssd").innerHTML = `${Math.round(Math.sqrt(s / (b.length - 1)))} <span class="faint">ms</span>`;
+    $("#lv-rmssd").innerHTML = $("#gl-rmssd").innerHTML = `${Math.round(Math.sqrt(s / (b.length - 1)))} <span class="faint">ms</span>`;
   },
   renderQuality(q) {
     const el = $("#lv-q"); if (!el) return;
@@ -499,7 +592,7 @@ const LivePage = {
     $(".label", el).textContent = QUALITY[q].label;
     $("#lv-q-hint").textContent = QUALITY[q].hint;
     const gq = $("#gl-q");
-    gq.className = `g-tile gq-${q}`;
+    gq.className = `g-chip gq-${q}`;
     $(".v", gq).textContent = QUALITY[q].label;
   },
   // The H10 reports skin contact; without it the ECG is noise and the rate invented.
@@ -538,7 +631,7 @@ const LivePage = {
     const advice = l.level === "poor" ? " " + t("Siirrä tietokone lähemmäs tai poista esteitä välistä.") : "";
     $("#lv-bt-hint").textContent = (parts.join(" · ") || (l.level === "none" ? t("Vyö ei ole yhdistettynä.") : "\u00a0")) + advice;
     const gt = $("#gl-bt");
-    gt.className = `g-tile gq-${cls}`;
+    gt.className = `g-chip gq-${cls}`;
     $(".v", gt).textContent = l.rssi != null && l.level !== "none" ? `${label} · ${l.rssi}` : label;
   },
   renderAcc(g, posture, angles) {
@@ -564,6 +657,7 @@ const LivePage = {
     for (const id of ["#lv-sym", "#gl-sym"]) $(id).hidden = !s.recording;
     // phone: start button up top when nothing is recording but the strap is on
     $("#gl-start").hidden = s.recording || s.state !== "streaming" || s.contact === false;
+    $("#gl-stop").hidden = !s.recording;
     if (s.recording) {
       const started = s.session_started_wall_ns / 1e6;
       el.innerHTML = `
@@ -571,7 +665,7 @@ const LivePage = {
         <div class="hint">${t("Alkoi {0}", fmt.clock(started))} · ${fmt.bytes(s.session_bytes)}</div>
         <div class="btn-row" style="margin-top:12px"><button class="btn sm" id="lv-stop">■ ${t("Lopeta")}</button>
         <a class="btn sm" href="#/recording/${esc(s.session_id)}">${t("Avaa tallenne")}</a></div>`;
-      $("#lv-stop").onclick = () => api("/api/recording/stop", { method: "POST" });
+      $("#lv-stop").onclick = () => stopRecording();
       $(".v", $("#gl-rec")).innerHTML = `<span class="rec-dot"></span><span class="num" data-rec-clock>${fmt.hms((Date.now() - started) / 1000)}</span>`;
     } else {
       const why = s.auto_record === false ? t("Automaattinen aloitus on pois päältä (Asetukset). Aloita tallennus tästä.")
@@ -623,12 +717,12 @@ function calLabel(id, dateOnly = false) {
 function postureFigure(key) {
   const rot = { supine: 0, left: 90, right: -90, prone: 180 }[key] || 0;
   return `<svg viewBox="0 0 160 110" class="figure">
-    <line x1="10" y1="96" x2="150" y2="96" stroke="rgba(148,170,210,.35)" stroke-width="2" stroke-linecap="round"/>
+    <line x1="10" y1="96" x2="150" y2="96" style="stroke: rgba(var(--line-rgb), .35)" stroke-width="2" stroke-linecap="round"/>
     <g transform="rotate(${rot} 80 ${rot % 180 ? 60 : 70})">
-      <ellipse cx="80" cy="${rot % 180 ? 60 : 70}" rx="${rot % 180 ? 50 : 52}" ry="${rot % 180 ? 30 : 24}" fill="rgba(124,140,255,.16)" stroke="#7c8cff" stroke-width="2"/>
-      <circle cx="80" cy="${(rot % 180 ? 60 : 70) - (rot % 180 ? 30 : 24)}" r="6" fill="#ff5470"/>
+      <ellipse cx="80" cy="${rot % 180 ? 60 : 70}" rx="${rot % 180 ? 50 : 52}" ry="${rot % 180 ? 30 : 24}" fill="rgba(124,140,255,.16)" style="stroke: var(--p-a)" stroke-width="2"/>
+      <circle cx="80" cy="${(rot % 180 ? 60 : 70) - (rot % 180 ? 30 : 24)}" r="6" style="fill: var(--ecg)"/>
     </g>
-    <text x="80" y="108" text-anchor="middle" font-size="9" fill="rgba(148,170,210,.7)">${t("jalkopäästä katsottuna · ● vyö")}</text>
+    <text x="80" y="108" text-anchor="middle" font-size="9" style="fill: rgba(var(--line-rgb), .7)">${t("jalkopäästä katsottuna · ● vyö")}</text>
   </svg>`;
 }
 
@@ -788,6 +882,12 @@ function confirmDialog({ title, body, confirm = "OK", cancel = t("Peru"), danger
     el.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => done(b.dataset.a === "1")));
     el.querySelector('[data-a="0"]').focus();
   });
+}
+
+// Stop the recording, after a question: the stop button sits close to the symptom button.
+async function stopRecording() {
+  const ok = await confirmDialog({ title: t("Lopetetaanko tallennus?"), body: t("Tallenne päättyy tähän ja jää Tallenteet-sivulle."), confirm: t("Lopeta tallennus") });
+  if (ok) api("/api/recording/stop", { method: "POST" });
 }
 
 function toast(html, action) {
@@ -969,8 +1069,8 @@ function sparkSvg(vals, w = 300, h = 54) {
   const area = `${d}L${X(pts[pts.length - 1][0]).toFixed(1)},${h}L${X(pts[0][0]).toFixed(1)},${h}Z`;
   const id = "sg" + Math.random().toString(36).slice(2, 8);
   return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-    <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="rgba(110,168,255,.35)"/><stop offset="1" stop-color="rgba(110,168,255,0)"/></linearGradient></defs>
-    <path d="${area}" fill="url(#${id})"/><path d="${d}" fill="none" stroke="#6ea8ff" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+    <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color: rgba(var(--hr-rgb), .35)"/><stop offset="1" style="stop-color: rgba(var(--hr-rgb), 0)"/></linearGradient></defs>
+    <path d="${area}" fill="url(#${id})"/><path d="${d}" fill="none" style="stroke: var(--hr)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 function qualityChip(score) {
@@ -981,7 +1081,7 @@ function qualityChip(score) {
 
 function analysisChip(an) {
   const at = an.scheduled_at ? an.scheduled_at.replace(":", ".") : "";
-  const txt = { pending: t("Analyysi klo {0}", at), queued: t("Analyysi jonossa"), running: t("Analysoidaan {0} %", Math.round((an.progress || 0) * 100)),
+  const txt = { pending: an.scheduled_at === "end" ? t("Analyysi pian") : t("Analyysi klo {0}", at), queued: t("Analyysi jonossa"), running: t("Analysoidaan {0} %", Math.round((an.progress || 0) * 100)),
     done: t("Analysoitu"), stale: t("Analysoi uudelleen"), error: t("Analyysivirhe") }[an.state];
   if (!txt) return "";
   const c = an.state === "done" ? "--good" : an.state === "error" ? "--poor" : "--fair";
@@ -1270,10 +1370,10 @@ class RecordingView {
   renderAnalysis(a) {
     if (this.dead) return;
     const st = a.status, res = a.result;
-    const at = st.scheduled_at ? t("klo {0}", st.scheduled_at.replace(":", LANG === "fi" ? "." : ":")) : t("painikkeesta");
+    const at = st.scheduled_at === "end" ? t("pian") : st.scheduled_at ? t("klo {0}", st.scheduled_at.replace(":", LANG === "fi" ? "." : ":")) : t("painikkeesta");
     const state = {
       recording: ["", t("Analysoidaan, kun tallenne on päättynyt.")],
-      pending: ["", st.deferred === "recording" ? t("Ajetaan automaattisesti, kun käynnissä oleva tallennus päättyy.") : t("Odottaa päivittäistä analyysia ({0}).", at)],
+      pending: ["", st.deferred === "recording" ? t("Ajetaan automaattisesti, kun käynnissä oleva tallennus päättyy.") : st.scheduled_at === "end" ? t("Analysoidaan pian.") : t("Odottaa päivittäistä analyysia ({0}).", at)],
       queued: ["wait", t("Jonossa…")],
       running: ["wait", t("Analysoidaan… {0} %", Math.round((st.progress || 0) * 100))],
       done: ["ok", `${t("Analysoitu")} ${res && res.created_at ? fmt.clock(Date.parse(res.created_at)) : ""}${res && res.created_at ? " · " + new Date(Date.parse(res.created_at)).toLocaleDateString(LOCALE, { day: "numeric", month: "numeric" }) : ""}`],
@@ -1311,6 +1411,21 @@ class RecordingView {
     this._busy = true;
   }
 
+  // Irregular rhythm that fits atrial fibrillation: a plain notice with the episodes, what to do
+  // with them and when to call for help. Not an alarm: the detector is often wrong (Methods page).
+  afNoteHtml(ect) {
+    const eps = (ect && ect.method === "ecg" && ect.af_episodes) || [];
+    if (!eps.length) return "";
+    const links = eps.slice(0, 8).map((e) => `<a href="#/viewer/${encodeURIComponent(this.id)}/${Math.round(e.start + 5)}">${fmt.clock(this.t0 + e.start * 1000)} (${fmt.dur(e.duration_s)})</a>`).join(", ")
+      + (eps.length > 8 ? ` ${t("ja {0} muuta", eps.length - 8)}` : "");
+    return `<div class="warn af-note" role="note">
+        <b>${eps.length === 1 ? t("Tallenteessa on jakso, joka sopii eteisvärinään.") : t("Tallenteessa on {0} jaksoa, jotka sopivat eteisvärinään.", eps.length)}</b>
+        ${t("Tämä ei ole diagnoosi: tunnistus erehtyy usein, ja osa tällaisista jaksoista on häiriötä tai tiheitä lisälyöntejä. Näytä jaksot lääkärille, esimerkiksi PDF-raportin avulla.")}
+        <div class="af-eps">${t("Jaksot:")} ${links}</div>
+        <div class="af-help">${t("Jos sinulla on nyt rintakipua, voimakasta hengenahdistusta, pyörtymistä tai aivohalvauksen oireita, soita 112. Muuten neuvoa saa Päivystysavusta numerosta 116117.")}</div>
+      </div>`;
+  }
+
   resultHtml(r) {
     const p = r.posture || {}, hrv = r.hrv || {}, hp = r.hr_by_posture || {}, hb = hrv.by_posture || {};
     const ect = r.ectopy || r.ectopy_rr || {}, eb = ect.by_posture || {};
@@ -1329,7 +1444,7 @@ class RecordingView {
     const rows = p.calibrated ? [...LYING, "upright", "moving", "unknown"].filter((k) => (sec[k] || 0) > 0 || (eb[k] && eb[k].count)) : [];
     const sumRows = rows.reduce((a, k) => a + (eb[k] ? eb[k].count : 0), 0);
     const bar = rows.filter((k) => LYING.includes(k)).map((k) => `<i style="width:${((sec[k] / lying) * 100).toFixed(2)}%;background:var(${POSTURE[k].color})" title="${POSTURE[k].label}"></i>`).join("");
-    return `
+    return `${this.afNoteHtml(ect)}
       <div class="grid an-grid">
         <div class="an-wide ect-sum">
           <div><div class="an-k">${t("Lisälyönnit")} ${fromEcg ? `(${t("EKG")})` : `(${t("RR-arvio")})`} ${infoLink("lisalyonnit")}</div><div class="an-big"><span class="num">${ect.count != null ? fmt.int(ect.count) : "–"}</span><small>${t("kpl")}</small></div></div>
@@ -1360,7 +1475,7 @@ class RecordingView {
         <div>
           <div class="an-k">${t("Sykevälivaihtelu (RMSSD, 5 min)")} ${infoLink("hrv")}</div>
           <div class="an-big"><span class="num">${hrv.rmssd_median != null ? Math.round(hrv.rmssd_median) : "–"}</span><small>${t("ms mediaani")}</small>
-            <span class="an-sub">SDNN ${hrv.sdnn_median != null ? Math.round(hrv.sdnn_median) : "–"} ms · ${t("hylätty {0} % väleistä", hrv.rejected_share != null ? dec(hrv.rejected_share * 100, 1) : "–")}</span></div>
+            <span class="an-sub">SDNN ${hrv.sdnn_median != null ? Math.round(hrv.sdnn_median) : "–"} ms · ${t("hylätty {0} % väleistä", hrv.rejected_share != null ? dec(hrv.rejected_share * 100, 1) : "–")} · ${hrv.source === "ecg" ? t("EKG:n R-piikeistä") : t("vyön RR-väleistä")}</span></div>
           <canvas id="nv-hrv"></canvas>
           <div class="hint">${t("Lisälyönnit ja niiden tauot on poistettu suodattimella (±20 % paikallisesta mediaanista).")}</div>
           <div class="an-k an-resp-k">${t("Hengitystiheys (1 min)")} ${infoLink("hengitys")}</div>
@@ -1392,7 +1507,11 @@ class RecordingView {
       <div class="hint">${t("Arvio saatiin {0} %:iin minuuteista. Vaihteluväli on 10.–90. persentiili. Suuntaa antava.", Math.round((sum.covered || 0) * 100))}</div>`;
   }
 
+  // theme switched: canvases not covered by the resize handler
+  onTheme() { if (this._hrvRes) this.drawHrv(this._hrvRes); }
+
   drawHrv(r) {
+    this._hrvRes = r;
     const cv = $("#nv-hrv"); if (!cv) return;
     const { ctx, w, h } = setupCanvas(cv);
     ctx.clearRect(0, 0, w, h);
@@ -1402,14 +1521,14 @@ class RecordingView {
     const X = (t) => (t / this.dur) * (w - 36) + 32, Y = (v) => h - 14 - (v / hi) * (h - 24);
     ctx.font = "10px " + css("--mono"); ctx.fillStyle = css("--faint"); ctx.strokeStyle = css("--line");
     for (let v = 0; v <= hi; v += hi > 80 ? 40 : 20) { ctx.beginPath(); ctx.moveTo(32, Math.round(Y(v)) + 0.5); ctx.lineTo(w, Math.round(Y(v)) + 0.5); ctx.stroke(); ctx.fillText(String(v), 2, Y(v) + 3); }
-    ctx.strokeStyle = "rgba(110,168,255,.35)"; ctx.lineWidth = 1.2; ctx.beginPath();
+    ctx.strokeStyle = tint("--hr-rgb", ".35"); ctx.lineWidth = 1.2; ctx.beginPath();
     win.forEach((x, i) => (i ? ctx.lineTo(X(x.t + 150), Y(x.rmssd)) : ctx.moveTo(X(x.t + 150), Y(x.rmssd)))); ctx.stroke();
     for (const x of win) {
       ctx.fillStyle = css(x.posture && POSTURE[x.posture] ? POSTURE[x.posture].color : "--hr");
       ctx.beginPath(); ctx.arc(X(x.t + 150), Y(x.rmssd), 3.2, 0, Math.PI * 2); ctx.fill();
     }
     if (r.hrv.rmssd_median != null) {
-      ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(232,237,247,.4)"; ctx.beginPath();
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = tint("--ink-rgb", ".4"); ctx.beginPath();
       ctx.moveTo(32, Y(r.hrv.rmssd_median)); ctx.lineTo(w, Y(r.hrv.rmssd_median)); ctx.stroke(); ctx.setLineDash([]);
     }
   }
@@ -1475,7 +1594,7 @@ class RecordingView {
     for (const [a, b] of this.d.gaps) {
       const x0 = this.X(a, w), x1 = Math.max(x0 + 1, this.X(b, w));
       ctx.fillRect(x0, 0, x1 - x0, h);
-      ctx.strokeStyle = "rgba(148,163,184,.28)"; ctx.lineWidth = 1;
+      ctx.strokeStyle = tint("--line-rgb", ".28"); ctx.lineWidth = 1;
       ctx.beginPath();
       for (let x = x0 - h; x < x1; x += 4) { ctx.moveTo(Math.max(x0, x), Math.max(0, x0 - x) + 0); ctx.lineTo(Math.min(x1, x + h), Math.min(h, x1 - x)); }
       ctx.stroke();
@@ -1500,8 +1619,8 @@ class RecordingView {
     // user-marked calibration segments (and the one being dragged)
     for (const mk of [...(this.marks || []), ...(this.pending ? [this.pending] : [])]) {
       const x0 = this.X(Math.min(mk.start, mk.end), w), x1 = this.X(Math.max(mk.start, mk.end), w);
-      ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
-      ctx.strokeStyle = mk.posture ? css(POSTURE[mk.posture].color) : "#fff"; ctx.lineWidth = 2;
+      ctx.fillStyle = tint("--fg-rgb", ".22"); ctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
+      ctx.strokeStyle = mk.posture ? css(POSTURE[mk.posture].color) : css("--text"); ctx.lineWidth = 2;
       ctx.strokeRect(x0 + 1, 1, Math.max(2, x1 - x0 - 2), h - 2);
     }
     $("#nv-posture").style.cursor = this.marking ? "col-resize" : "";
@@ -1536,7 +1655,7 @@ class RecordingView {
       if (!ok && start >= 0) { flushBand(start, i - 1); start = -1; }
     }
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#ff7a90"); grad.addColorStop(0.5, css("--hr")); grad.addColorStop(1, "#7c8cff");
+    grad.addColorStop(0, css("--hr-hi")); grad.addColorStop(0.5, css("--hr")); grad.addColorStop(1, css("--p-a"));
     ctx.strokeStyle = isEyesaver() ? css("--hr") : grad; ctx.lineWidth = 1.8; ctx.lineJoin = "round";
     ctx.beginPath(); open = false;
     for (let i = 0; i < N; i++) {
@@ -1597,8 +1716,8 @@ class RecordingView {
     this.drawEctopics(ctx, w, h);
     // brush
     const x0 = this.X(this.t, w), x1 = Math.max(x0 + 3, this.X(this.t + this.span, w));
-    ctx.fillStyle = "rgba(255,255,255,.10)"; ctx.fillRect(x0, 0, x1 - x0, h);
-    ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.5; ctx.strokeRect(x0 + 0.75, 0.75, x1 - x0 - 1.5, h - 1.5);
+    ctx.fillStyle = tint("--fg-rgb", ".10"); ctx.fillRect(x0, 0, x1 - x0, h);
+    ctx.strokeStyle = tint("--ink-rgb", ".85"); ctx.lineWidth = 1.5; ctx.strokeRect(x0 + 0.75, 0.75, x1 - x0 - 1.5, h - 1.5);
   }
 
   async fetchEcg(a, b, points) {
@@ -1822,13 +1941,13 @@ class RecordingView {
     ctx.save();
     ctx.font = "600 12px " + css("--mono");
     const pw = ctx.measureText(label).width + 16, ph = 20, py = 21; // below the extra-beat labels (y ≈ 13)
-    ctx.strokeStyle = "rgba(232,237,247,.5)"; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = tint("--ink-rgb", ".5"); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(x, py + ph); ctx.lineTo(x, boxTop ?? h); ctx.stroke(); ctx.setLineDash([]);
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x - pw / 2, py, pw, ph, 6); else ctx.rect(x - pw / 2, py, pw, ph);
-    ctx.fillStyle = "rgba(7,11,18,.88)"; ctx.fill();
-    ctx.strokeStyle = "rgba(232,237,247,.3)"; ctx.stroke();
-    ctx.fillStyle = "rgba(232,237,247,.95)"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = tint("--bg-rgb", ".88"); ctx.fill();
+    ctx.strokeStyle = tint("--ink-rgb", ".3"); ctx.stroke();
+    ctx.fillStyle = tint("--ink-rgb", ".95"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(label, x, py + ph / 2 + 0.5);
     ctx.restore();
   }
@@ -1867,8 +1986,8 @@ class RecordingView {
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fillStyle = css("--bg-2"); ctx.fill(); // opaque: whatever is under it is hidden, not shown through
-    ctx.strokeStyle = "rgba(232,237,247,.3)"; ctx.lineWidth = 1; ctx.stroke();
-    ctx.strokeStyle = ctx.fillStyle = "rgba(240,244,250,.95)";
+    ctx.strokeStyle = tint("--ink-rgb", ".3"); ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = ctx.fillStyle = tint("--ink-rgb", ".95");
     if (upright) {
       ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill(); // sitting or standing: no facing direction
     } else {
@@ -1909,12 +2028,12 @@ class RecordingView {
       ctx.fillStyle = css("--sym"); ctx.font = "600 11px " + css("--font"); ctx.fillText("♥ " + t("tunsin"), x + 5, 14); ctx.restore();
     }
     if (!d) return;
-    const color = css("--ecg-trace"), mark = css("--ves"), soft = isEyesaver();
+    const color = css("--ecg-trace"), mark = css("--ves"), soft = isEyesaver() || css("--trace-glow") === "0";
     if (d.mode === "raw") {
       $("#nv-dmeta").textContent = t("täysi tarkkuus · {0} Hz · 25 mm/s-ruudukko", dec(d.fs, 2)) + (gain !== 1 ? ` · ${10 * gain} mm/mV` : "");
       const v = highpass(d.v, d.fs, 0.5);
       ctx.lineJoin = "round"; ctx.lineCap = "round";
-      for (const pass of soft ? [1] : [0, 1]) { // no glow in the eye-saver mode
+      for (const pass of soft ? [1] : [0, 1]) { // no glow in the eye-saver mode or on light paper
         ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = pass ? 1.6 : 5; ctx.globalAlpha = pass ? 1 : 0.14;
         let pen = false, prevT = null;
         for (let i = 0; i < d.t.length; i++) {
@@ -1977,14 +2096,14 @@ class RecordingView {
         const counts = new Array(nbk).fill(0);
         for (const e of this.ectopics) if (e >= start && e < end) counts[Math.floor((e - start) / bucket)]++;
         const top = Math.max(3, ...counts), bh = 34;
-        ctx.fillStyle = "rgba(7,11,18,.55)"; ctx.fillRect(0, h - bh - 6, w, bh + 6);
+        ctx.fillStyle = tint("--bg-rgb", ".55"); ctx.fillRect(0, h - bh - 6, w, bh + 6);
         ctx.fillStyle = color;
         counts.forEach((c, i) => {
           if (!c) return;
           const hh = Math.max(2, (c / top) * bh), x0 = (i * bucket) * pxPerSec;
           ctx.fillRect(x0 + 0.5, h - 3 - hh, Math.max(1, bucket * pxPerSec - 1), hh);
         });
-        ctx.font = "10px " + css("--mono"); ctx.fillStyle = "rgba(232,237,247,.6)";
+        ctx.font = "10px " + css("--mono"); ctx.fillStyle = tint("--ink-rgb", ".6");
         ctx.fillText(`max ${top} / ${bucket === 60 ? "min" : "10 s"}`, 6, h - bh - 10);
       }
       for (const e of this.ectopics) {
@@ -1999,9 +2118,9 @@ class RecordingView {
       }
       ctx.restore();
     }
-    ctx.strokeStyle = "rgba(232,237,247,.55)"; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = tint("--ink-rgb", ".55"); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(14, mid + pxPerMv * 0.5); ctx.lineTo(14, mid - pxPerMv * 0.5); ctx.stroke();
-    ctx.fillStyle = "rgba(232,237,247,.55)"; ctx.font = "11px " + css("--mono"); ctx.fillText("1 mV", 20, mid - pxPerMv * 0.5 + 10);
+    ctx.fillStyle = tint("--ink-rgb", ".55"); ctx.font = "11px " + css("--mono"); ctx.fillText("1 mV", 20, mid - pxPerMv * 0.5 + 10);
   }
 
   bind() {
@@ -2328,6 +2447,11 @@ class ViewerView extends RecordingView {
     document.body.classList.remove("viewer-mode", "topbar-open");
     document.documentElement.classList.remove("eyesaver");
     if (this.fig) { this.fig.dispose(); this.fig = null; }
+  }
+
+  onTheme() {
+    super.onTheme();
+    if (this.tpl && this.findTab === "tpl") this.renderTemplates();
   }
 
   static eyesaverPref() {
@@ -2708,7 +2832,7 @@ class ViewerView extends RecordingView {
     const pps = w / this.span, y = h - 11;
     const i0 = Math.max(0, bsearch(b, this.t) - 1), i1 = bsearch(b, this.t + this.span);
     ctx.save();
-    ctx.fillStyle = "rgba(7,11,18,.55)"; ctx.fillRect(0, h - 22, w, 22); // one band; the posture circle is drawn on top
+    ctx.fillStyle = tint("--bg-rgb", ".55"); ctx.fillRect(0, h - 22, w, 22); // one band; the posture circle is drawn on top
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     for (let i = i0; i <= Math.min(i1, b.length - 1); i++) {
       const x = (b[i] - this.t) * pps;
@@ -2766,10 +2890,11 @@ class ViewerView extends RecordingView {
         }
         const img = new ImageData(W, H), L = Math.log1p(mx || 1);
         const [r0, g0, b0] = css("--density").split(",").map(Number);
+        const [r1, g1, b1] = css("--density-hi").split(",").map(Number); // densest: white on dark, deep blue on light
         for (let p = 0; p < cnt.length; p++) {
           if (!cnt[p]) continue;
           const f = Math.log1p(cnt[p]) / L; // 0..1
-          img.data[p * 4] = r0 + (255 - r0) * f * f; img.data[p * 4 + 1] = g0 + (255 - g0) * f * f; img.data[p * 4 + 2] = b0 + (255 - b0) * f * f;
+          img.data[p * 4] = r0 + (r1 - r0) * f * f; img.data[p * 4 + 1] = g0 + (g1 - g0) * f * f; img.data[p * 4 + 2] = b0 + (b1 - b0) * f * f;
           img.data[p * 4 + 3] = Math.round(70 + 185 * f);
         }
         const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H;
@@ -2799,7 +2924,7 @@ class ViewerView extends RecordingView {
       ctx.strokeStyle = ladder(0); ctx.lineWidth = 1.5; ctx.strokeRect(x0 + 0.75, 0.75, x1 - x0 - 1.5, h - 1.5);
     }
     const xc = Math.round(this.X(this.t + this.span / 2, w)) + 0.5;
-    ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1;
+    ctx.strokeStyle = tint("--ink-rgb", ".8"); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(xc, 0); ctx.lineTo(xc, h); ctx.stroke();
   }
 
@@ -3254,6 +3379,8 @@ const METHODS_HTML = `
   <details id="mittaus"><summary>Mittaus</summary>
     <ul>
       <li><b>Polar H10</b> -sykevyö: yksikytkentäinen EKG 130 Hz:llä mikrovoltteina, kiihtyvyysanturi 50 Hz:llä (±4 G, milli-G) ja vyön itse laskemat RR-välit 1/1024 s:n tarkkuudella (Bluetoothin Heart Rate -palvelu).</li>
+      <li><b>EKG:n kaista</b> on Polarin mukaan 0,7–40 Hz. Näin korkea ylipäästö vääristää ST-tasoa (diagnostisessa EKG:ssä raja on 0,05 Hz), joten <b>ST-nousua tai -laskua ei voi arvioida</b> vyön EKG:stä, eikä OpenHolter analysoi sitä. Lyöntien tunnistukseen suodatus ei vaikuta.</li>
+      <li><b>Ajoitus:</b> vyön näytteenottotaajuus on Polarin mukaan 130 Hz ± 2 %, joten todellinen taajuus mitataan vyön aikaleimoista. Vyön kellon ryömintä tietokoneen kelloon nähden korjataan jokaiselle yhteysjaksolle erikseen, joten kellonajat pysyvät yön yli sekunnin tarkkuudella.</li>
       <li>Yhteys Bluetooth LE:llä Polarin <i>Polar Measurement Data</i> (PMD) -protokollalla. Raa'at Bluetooth-viestit tallennetaan sellaisinaan, joten analyysin voi myöhemmin ajaa uudelleen paremmilla menetelmillä.</li>
       <li><b>Ajoitus:</b> näytteiden välit otetaan vyön omasta kellosta (noin 130,0x Hz). Kellonaika sovitetaan siihen yhteysjaksoittain lineaarisella ajelmakorjauksella, jota ankkuroivat nopeimmin perille tulleet kehykset (Bluetoothin viive on aina positiivinen).</li>
     </ul>
@@ -3306,7 +3433,8 @@ const METHODS_HTML = `
   </details>
   <details id="hrv"><summary>Sykevälivaihtelu (HRV)</summary>
     <ul>
-      <li>Laskenta käyttää vain normaalien lyöntien välejä (NN). Hylätään välit, jotka ovat 300–2000 ms:n ulkopuolella tai poikkeavat yli 20 % 11 lyönnin liukuvasta mediaanista. Näin lisälyönnit ja niiden tauot jäävät pois.</li>
+      <li>Sykevälit otetaan EKG:stä tunnistetuista R-piikeistä. Piikin ajankohta tarkennetaan näytteiden välille paraabelilla huippunäytteen ja sen naapureiden kautta, koska 130 Hz:n näyte on 7,7 ms. Lisälyönnittömissä jaksoissa tulos vastaa vyön omia 1 ms:n RR-välejä. Ilman käyttökelpoista EKG:tä käytetään vyön RR-välejä.</li>
+      <li>Laskenta käyttää vain normaalien lyöntien välejä (NN). Pois jätetään lisälyöntien tunnistuksen löytämä lisälyönti (siihen päättyvä lyhyt väli ja sitä seuraava tauko) sekä epäsäännöllisen rytmin jaksot, joissa lyöntien vaihtelu ei ole sykevälivaihtelua. Lisäksi hylätään välit, jotka ovat 300–2000 ms:n ulkopuolella tai poikkeavat yli 20 % 11 lyönnin liukuvasta mediaanista. Pelkkä 20 %:n sääntö päästäisi noin joka viidennen lisälyönnin läpi, ja ne kasvattaisivat RMSSD:tä juuri niissä jaksoissa, joissa lisälyöntejä on paljon.</li>
       <li><b>RMSSD</b> (peräkkäisten NN-välien erotusten neliöllinen keskiarvo) ja <b>SDNN</b> (NN-välien keskihajonta) lasketaan 5 minuutin ikkunoissa. Nämä ovat Task Force 1996 -suosituksen aikatason mittarit. Ikkuna hyväksytään, jos siinä on vähintään 150 lyöntiä ja vähintään 80 % väleistä on hyväksyttyjä. Koko tallenteen arvo on ikkunoiden mediaani.</li>
       <li>Taajuustason mittareita (LF/HF) ei lasketa, koska ne ovat makuuasennossa ja lisälyöntien kanssa epäluotettavia.</li>
     </ul>
@@ -3437,10 +3565,17 @@ const SettingsPage = {
     const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(c[key]) === String(v) ? "on" : ""}">${l}</button>`).join("")}</div>`;
     $("#st").innerHTML = `
       <div class="grid settings fade-in">
-        <section class="card span2">
+        <section class="card">
           <div class="card-head"><span class="card-title">${t("Kieli")} · Language</span></div>
           <div class="field"><div class="row"><div class="seg" id="st-lang">${Object.entries(LANGS).map(([k, l]) => `<button data-lang="${k}" class="${k === LANG ? "on" : ""}">${l}</button>`).join("")}</div></div>
             <div class="hint">${t("Valinta tallentuu tähän selaimeen. PDF-raportit tehdään valitulla kielellä.")}</div></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><span class="card-title">${t("Teema")}</span></div>
+          <div class="field"><div class="row"><div class="seg" id="st-theme">${[["auto", t("Automaattinen")], ["dark", t("Tumma")], ["light", t("Vaalea")]].map(([k, l]) =>
+            `<button data-theme="${k}" class="${k === Theme.pref() ? "on" : ""}" aria-pressed="${k === Theme.pref()}">${l}</button>`).join("")}</div></div>
+            <div class="hint">${t("Automaattinen seuraa käyttöjärjestelmän tummaa tai vaaleaa tilaa. Valinta tallentuu tähän selaimeen.")}</div></div>
         </section>
 
         <section class="card span2">
@@ -3460,8 +3595,8 @@ const SettingsPage = {
               <span class="switch-text">${c.auto_record ? t("Tallennus alkaa, kun vyö puetaan") : t("Tallennus aloitetaan käsin Live-näkymästä")}</span><span class="saved"></span></div>
             <div class="hint">${t("Päällä: tallennus alkaa itsestään, kun vyöllä on ollut ihokontakti 10 s, ja päättyy, kun vyö on ollut riisuttuna aikakatkaisun ajan.")}</div></div>
           <div class="field"><label>${t("Estä tietokoneen lepotila")}</label>
-            <div class="row">${seg("prevent_sleep", [["always", t("Aina")], ["recording", t("Tallennettaessa")], ["never", t("Ei")]])}<span class="saved"></span></div>
-            <div class="hint">${t("\"Aina\" on suositus, jotta puettu vyö havaitaan myös silloin, kun tietokone on ollut pitkään käyttämättä. Näyttö saa silti sammua.")}</div></div>
+            <div class="row">${seg("prevent_sleep", [["always", t("Aina")], ["plugged", t("Laturissa")], ["recording", t("Tallennettaessa")], ["never", t("Ei")]])}<span class="saved"></span></div>
+            <div class="hint">${t("Puettu vyö havaitaan vain, kun tietokone on hereillä. \"Aina\" pitää koneen hereillä koko ajan, \"Laturissa\" vain laturin ollessa kiinni, joten kannettava saa nukkua akulla. Näyttö saa silti sammua. Kannettavan kannen sulkeminen nukuttaa koneen joka tapauksessa.")}</div></div>
           <div class="field"><label>${t("Kiihtyvyysanturi")}</label>
             <div class="row">${seg("acc_sample_rate", [[25, "25"], [50, "50"], [100, "100"], [200, "200 Hz"]])}<span class="saved"></span></div>
             <div class="row" style="margin-top:8px">${seg("acc_range_g", [[2, "±2"], [4, "±4"], [8, "±8 G"]])}<span class="saved"></span></div>
@@ -3470,10 +3605,12 @@ const SettingsPage = {
 
         <section class="card">
           <div class="card-head"><span class="card-title">${t("Analyysi")}</span></div>
-          <div class="field"><label>${t("Päivittäinen analyysi")}</label>
-            <div class="row"><input type="time" data-key="analysis_time" value="${c.analysis_time || ""}" ${c.analysis_time ? "" : "disabled"}>
-              <label class="check"><input type="checkbox" id="st-manual" ${c.analysis_time ? "" : "checked"}> ${t("vain käsin")}</label><span class="saved"></span></div>
-            <div class="hint">${t("Päättyneet tallenteet analysoidaan kerran päivässä tähän aikaan, ei koskaan tallennuksen aikana. Tallenteen voi aina analysoida myös sen omasta näkymästä.")}</div></div>
+          <div class="field"><label>${t("Milloin tallenteet analysoidaan")}</label>
+            <div class="row"><div class="seg" id="st-anmode">${[["end", t("Heti tallennuksen jälkeen")], ["time", t("Kerran päivässä")], ["", t("Vain käsin")]].map(([v, l]) =>
+              `<button data-v="${v}" class="${(c.analysis_time === "end" ? "end" : c.analysis_time ? "time" : "") === v ? "on" : ""}">${l}</button>`).join("")}</div><span class="saved"></span></div>
+            <div class="row" id="st-antime" style="margin-top:8px;${c.analysis_time && c.analysis_time !== "end" ? "" : "display:none"}">
+              <input type="time" data-key="analysis_time" value="${c.analysis_time && c.analysis_time !== "end" ? c.analysis_time : "12:00"}"><span class="saved"></span></div>
+            <div class="hint">${t("Analyysi ei koskaan käynnisty tallennuksen aikana. Tallenteen voi aina analysoida myös sen omasta näkymästä.")}</div></div>
           <div class="field"><label>${t("Kaikki tallenteet")}</label>
             <div class="row"><button class="btn sm" id="st-reall">${t("Analysoi kaikki tallenteet uudelleen")}</button><span class="saved" id="st-reall-msg"></span></div>
             <div class="hint">${t("Hyödyllinen, jos kalibrointia tai analyysiä on muutettu. Raakadataan ei kosketa.")}</div></div>
@@ -3508,6 +3645,7 @@ const SettingsPage = {
             <dt>${t("Salasana")}</dt><dd>${ro.auth_enabled ? `<span class="status-chip ok">${t("käytössä")}</span> ${t("käyttäjä")} <b>${esc(ro.auth_username)}</b>` : `<span class="status-chip warn">${t("pois päältä")}</span>`}</dd>
             <dt>${t("Osoite")}</dt><dd class="mono">http://${esc(location.hostname)}:${ro.port}</dd>
           </dl>
+          ${!ro.auth_enabled && !["127.0.0.1", "localhost", "::1"].includes(ro.host) ? `<div class="warn" style="margin-bottom:10px">${t("Käyttöliittymä näkyy lähiverkossa ilman salasanaa: kuka tahansa samassa verkossa voi katsoa tallenteitasi. Aseta salasana tai rajaa osoite tähän koneeseen (host 127.0.0.1).")}</div>` : ""}
           <div class="hint">${t("Salasana asetetaan palvelinkoneella, jotta se ei kulje selaimen kautta:")}</div>
           <pre class="cmd">cd ~/openholter && .venv/bin/python -m openholter set-password</pre>
           <div class="hint">${t("Näkyy vain kotiverkossa. Älä tee reitittimeen porttiohjausta. Ei pilvipalveluita, analytiikkaa eikä telemetriaa.")}</div>
@@ -3523,6 +3661,10 @@ const SettingsPage = {
       </div>`;
     this.bindDevice();
     this.el.querySelectorAll("#st-lang [data-lang]").forEach((b) => (b.onclick = () => { if (b.dataset.lang !== LANG) setLang(b.dataset.lang); }));
+    this.el.querySelectorAll("#st-theme [data-theme]").forEach((b) => (b.onclick = () => {
+      Theme.set(b.dataset.theme);
+      this.el.querySelectorAll("#st-theme [data-theme]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+    }));
     this.el.querySelectorAll("input[data-key]").forEach((inp) => (inp.onchange = () => {
       const v = inp.type === "number" ? Number(inp.value) : inp.value;
       this.save({ [inp.dataset.key]: v }, inp);
@@ -3538,11 +3680,14 @@ const SettingsPage = {
         $(".switch-text", e.target.closest(".row")).textContent = on ? t("Tallennus alkaa, kun vyö puetaan") : t("Tallennus aloitetaan käsin Live-näkymästä");
       } else e.target.checked = !on;
     };
-    $("#st-manual").onchange = async (e) => {
-      const t = $('input[data-key="analysis_time"]');
-      if (e.target.checked) { await this.save({ analysis_time: "" }, t); t.disabled = true; }
-      else { t.disabled = false; t.value = t.value || "12:00"; await this.save({ analysis_time: t.value }, t); }
-    };
+    $("#st-anmode").querySelectorAll("button").forEach((b) => (b.onclick = async () => {
+      const sg = $("#st-anmode"), time = $('input[data-key="analysis_time"]');
+      const v = b.dataset.v === "time" ? (time.value || "12:00") : b.dataset.v;
+      if (await this.save({ analysis_time: v }, sg)) {
+        sg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+        $("#st-antime").style.display = b.dataset.v === "time" ? "" : "none";
+      }
+    }));
     $("#st-reall").onclick = async () => {
       const r = await api("/api/analyze-all", { method: "POST" });
       $("#st-reall-msg").className = "saved ok"; $("#st-reall-msg").textContent = "✓ " + t("{0} tallennetta jonossa", r.queued);
@@ -3608,6 +3753,7 @@ async function route() {
   if (alias[page]) { location.replace(`#/${alias[page]}${arg ? "/" + arg : ""}`); return; }
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === (page === "recording" ? "recordings" : page)));
   if (page !== "viewer") document.body.classList.remove("viewer-mode");
+  document.body.dataset.page = page || "live";  // lets the CSS drop repeats per page (phone Live)
   if (page === "recordings") { current = RecordingsPage; await RecordingsPage.mount(view); }
   else if (page === "settings") { current = SettingsPage; await SettingsPage.mount(view); }
   else if (page === "about") { current = AboutPage; await AboutPage.mount(view, arg); }
@@ -3633,6 +3779,7 @@ api("/api/status").then((s) => {
 }).catch(() => {});
 
 window.addEventListener("hashchange", route);
+Theme.init();
 translateStatic();
 {
   const sw = document.getElementById("lang-switch");

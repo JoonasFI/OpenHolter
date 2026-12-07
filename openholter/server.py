@@ -272,9 +272,9 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
             return value
         if not isinstance(value, EDITABLE[key]) or isinstance(value, bool):
             raise HTTPException(400, f"{key}: " + tr("väärä tyyppi", "wrong type"))
-        if key == "prevent_sleep" and value not in ("always", "recording", "never"):
-            raise HTTPException(400, "prevent_sleep: always / recording / never")
-        if key == "analysis_time" and value:
+        if key == "prevent_sleep" and value not in ("always", "plugged", "recording", "never"):
+            raise HTTPException(400, "prevent_sleep: always / plugged / recording / never")
+        if key == "analysis_time" and value and value != "end":
             try:
                 hh, mm = (int(x) for x in value.split(":"))
                 assert 0 <= hh < 24 and 0 <= mm < 60
