@@ -1,0 +1,36 @@
+# Builds the Windows desktop app on GitHub's Windows machine: runs the tests, builds
+# OpenHolter-<version>-windows.zip with packaging/build_windows.ps1, starts it once (smoke test)
+# and keeps the zip as a downloadable artifact of the run. It is not attached to a release
+# automatically: it is tried with a real strap first.
+name: Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[desktop]" pyinstaller
+      - name: Tests
+        run: python tests/test_pipeline.py
+        env:
+          PYTHONPATH: .
+      - name: Build and smoke test
+        shell: pwsh
+        run: ./packaging/build_windows.ps1 -Smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenHolter-windows
+          path: dist/OpenHolter-*-windows.zip
+          if-no-files-found: error

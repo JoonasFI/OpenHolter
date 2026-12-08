@@ -18,7 +18,8 @@ hidden = collect_submodules("uvicorn") + collect_submodules("bleak")
 if sys.platform == "darwin":
     hidden += ["AppKit", "Foundation", "WebKit", "openholter.desktop_mac"]
 elif sys.platform == "win32":
-    hidden += ["pystray", "pystray._win32"]
+    # bleak's Windows backend talks to the Bluetooth stack through the winrt projection packages
+    hidden += ["pystray", "pystray._win32"] + collect_submodules("winrt")
 else:
     hidden += ["pystray", "pystray._appindicator", "pystray._gtk", "pystray._xorg"]
 
@@ -34,6 +35,7 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="OpenHolter", console=
           argv_emulation=False, codesign_identity=SIGN or None,
           entitlements_file=str(ROOT / "packaging" / "entitlements.plist") if SIGN else None)
 coll = COLLECT(exe, a.binaries, a.datas, name="OpenHolter")
+# Windows and Linux: the folder dist/OpenHolter/ with OpenHolter(.exe) inside; packaging/build_windows.ps1 zips it
 
 if sys.platform == "darwin":
     app = BUNDLE(
