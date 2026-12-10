@@ -12,7 +12,7 @@ date +%Y%m%d.%H%M > openholter/BUILD
 trap 'rm -f openholter/BUILD' EXIT
 
 rsync -az --delete \
-  --exclude '/.*/' --exclude __pycache__ --exclude '*.egg-info' \
+  --exclude '/.*/' --exclude /ios --exclude __pycache__ --exclude '*.egg-info' \
   ./ "$HOST:$DIR/"
 
 ssh "$HOST" bash -s -- "$DIR" <<'EOF'

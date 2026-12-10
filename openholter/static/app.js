@@ -1088,17 +1088,104 @@ function analysisChip(an) {
   return `<span class="chip"><span class="sw" style="background:var(${c})"></span>${txt}</span>`;
 }
 
+const DOWNLOAD_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>`;
+
+// A recording made with the phone app arrives as a zip: the Import button, or dropped on the page.
+const Importer = {
+  busy: false,
+  button() { return `<button class="btn import-btn" data-import>${DOWNLOAD_SVG}<span>${t("Tuo tallenne")}</span></button>`; },
+  bind(root) {
+    root.querySelectorAll("[data-import]").forEach((b) => {
+      b.disabled = this.busy;
+      b.onclick = () => this.picker().click();
+    });
+  },
+  // One file input kept in the page: Safari does not report the choice from an input that is not
+  // in the document, so a throwaway input made on each click did nothing there.
+  picker() {
+    let input = document.getElementById("import-file");
+    if (!input) {
+      input = document.createElement("input");
+      input.type = "file"; input.id = "import-file"; input.hidden = true;
+      input.accept = ".zip,application/zip"; input.multiple = true;
+      input.onchange = () => { const files = [...input.files]; input.value = ""; this.run(files); };
+      document.body.appendChild(input);
+    }
+    return input;
+  },
+  label(text) { document.querySelectorAll("[data-import] span").forEach((s) => (s.textContent = text)); },
+  async run(files) {
+    if (this.busy || !files.length) return;
+    this.busy = true;
+    this.label(t("Tuodaan…"));
+    document.querySelectorAll("[data-import]").forEach((b) => (b.disabled = true));
+    const done = [];
+    let problem = null;
+    for (const f of files) {
+      let r, j = {};
+      try {
+        r = await fetch("/api/import", { method: "POST", headers: { "Content-Type": "application/zip" }, body: f });
+        j = await r.json().catch(() => ({}));
+      } catch (e) { problem = { error: "network" }; break; }
+      if (r.ok) done.push(j.id); else { problem = j; break; }
+    }
+    this.busy = false;
+    this.label(t("Tuo tallenne"));
+    document.querySelectorAll("[data-import]").forEach((b) => (b.disabled = false));
+    if (problem) this.tell(problem);
+    else toast(done.length === 1 ? t("Tallenne tuotu") : t("{0} tallennetta tuotu", done.length));
+    if (done.length && current === RecordingsPage) { RecordingsPage.fresh = done; await RecordingsPage.mount($("#view")); }
+  },
+  tell(p) {
+    const msg = {
+      not_zip: t("Tiedosto ei ole zip."),
+      not_one: t("Zipissä pitää olla yksi tallenne."),
+      exists: t("Tallenne on jo tuotu."),
+      running: t("Tallennus on vielä käynnissä puhelimessa. Lopeta se ensin."),
+      damaged: t("Zip on vioittunut tai keskeneräinen. Vie tallenne puhelimesta uudelleen."),
+      missing: t("Zip on vioittunut tai keskeneräinen. Vie tallenne puhelimesta uudelleen."),
+    }[p.error] || t("Tuonti epäonnistui.");
+    toast(esc(msg), p.error === "exists" && p.id ? { label: t("Avaa"), run: () => { location.hash = `#/recording/${p.id}`; } } : undefined);
+  },
+  // drag and drop: only while the Recordings page is open
+  depth: 0,
+  hasFiles(e) { return current === RecordingsPage && e.dataTransfer && [...e.dataTransfer.types].includes("Files"); },
+  overlay(on) {
+    let el = document.getElementById("drop-cover");
+    if (on && !el) {
+      el = document.createElement("div");
+      el.id = "drop-cover";
+      el.innerHTML = `<div class="drop-card">${DOWNLOAD_SVG}<div class="big">${t("Pudota zip tähän")}</div><div class="sub">${t("Puhelimella tehty tallenne")}</div></div>`;
+      document.body.appendChild(el);
+    } else if (!on && el) el.remove();
+  },
+  init() {
+    window.addEventListener("dragenter", (e) => { if (!this.hasFiles(e)) return; e.preventDefault(); this.depth++; this.overlay(true); });
+    window.addEventListener("dragover", (e) => { if (!this.hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+    window.addEventListener("dragleave", (e) => { if (!this.hasFiles(e)) return; if (--this.depth <= 0) { this.depth = 0; this.overlay(false); } });
+    window.addEventListener("drop", (e) => {
+      if (!this.hasFiles(e)) return;
+      e.preventDefault(); this.depth = 0; this.overlay(false);
+      this.run([...e.dataTransfer.files]);
+    });
+  },
+};
+
 const RecordingsPage = {
+  fresh: [],
   async mount(el) {
-    el.innerHTML = `<div class="page-head fade-in"><div><h1>${t("Tallenteet")}</h1><div class="sub">${t("Uusin ensin.")}</div></div></div>
+    el.innerHTML = `<div class="page-head fade-in"><div><h1>${t("Tallenteet")}</h1><div class="sub">${t("Uusin ensin.")}</div></div><span class="spacer"></span>${Importer.button()}</div>
       <section class="card trend fade-in" id="tr"></section>
       <div id="nl" class="grid nights"></div>`;
+    Importer.bind(el);
     api("/api/trends").then((pts) => { if ($("#tr")) Trend.mount($("#tr"), pts); }).catch(() => { if ($("#tr")) $("#tr").remove(); });
     let list;
     try { list = await api("/api/sessions"); } catch (e) { if ($("#nl")) $("#nl").innerHTML = `<div class="hint">${t("Lataus epäonnistui: {0}", esc(e.message))}</div>`; return; }
     if (!$("#nl")) return; // navigated away while loading
     if (!list.length) {
-      $("#nl").outerHTML = `<div class="card empty-state"><div class="big">${t("Ei vielä tallenteita")}</div>${t("Tallennus alkaa automaattisesti, kun puet vyön.")}</div>`;
+      $("#nl").outerHTML = `<div class="card empty-state"><div class="big">${t("Ei vielä tallenteita")}</div>${t("Tallennus alkaa automaattisesti, kun puet vyön.")}
+        <div style="margin-top:6px">${t("Puhelimella tehdyn tallenteen voi tuoda tänne.")}</div><div style="margin-top:16px">${Importer.button()}</div></div>`;
+      Importer.bind(el);
       return;
     }
     $("#nl").innerHTML = list.map(({ meta: m, summary: s, analysis: an }, i) => {
@@ -1106,7 +1193,7 @@ const RecordingsPage = {
       const t1 = m.ended_wall_ns ? m.ended_wall_ns / 1e6 : Date.now();
       const day = fmt.dayTitle(t0);
       const live = m.state === "recording";
-      return `<a class="card night fade-in" style="animation-delay:${i * 40}ms" href="#/recording/${esc(m.id)}">
+      return `<a class="card night fade-in${this.fresh.includes(m.id) ? " fresh" : ""}" style="animation-delay:${i * 40}ms" href="#/recording/${esc(m.id)}">
         <div><div class="wd">${esc(day.wd)}</div><div class="date">${esc(day.date)}</div>
         <div class="time">${fmt.range(t0, t1, live)} · ${fmt.dur((t1 - t0) / 1000)}</div></div>
         ${s ? sparkSvg(s.hr_spark) : `<div class="hint" style="height:54px;display:grid;place-items:center">${t("Yhteenveto lasketaan, kun tallenne päättyy.")}</div>`}
@@ -1120,6 +1207,10 @@ const RecordingsPage = {
           ${m.device && /SIM/.test(m.device.name || "") ? `<span class="chip">${t("simuloitu")}</span>` : ""}
         </div></a>`;
     }).join("");
+    if (this.fresh.length) {
+      this.fresh = [];
+      setTimeout(() => el.querySelectorAll(".night.fresh").forEach((c) => c.classList.add("faded")), 2000);
+    }
   },
   unmount() { Trend.unmount(); },
 };
@@ -3789,4 +3880,5 @@ translateStatic();
   }
 }
 Live.connect();
+Importer.init();
 route();

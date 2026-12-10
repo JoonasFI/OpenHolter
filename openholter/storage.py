@@ -20,9 +20,13 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import re
+import shutil
 import struct
+import tempfile
 import threading
 import time
+import zipfile
 import zlib
 from datetime import datetime
 from pathlib import Path
@@ -218,6 +222,57 @@ def read_meta(session_dir: Path) -> Optional[Dict[str, Any]]:
         return json.loads((session_dir / "meta.json").read_text())
     except (OSError, ValueError):
         return None
+
+
+IMPORTED_FILE = re.compile(r"(\d{4}-\d\d-\d\d_\d{6})/(meta\.json|phone\.jsonl|chunk-\d{4,}\.rec\.gz)")
+
+
+class ImportRefused(ValueError):
+    """Why a zip could not be imported. `code` is for the app: not_zip, not_one, exists, running,
+    damaged or missing; `session_id` is set when it is known."""
+
+    def __init__(self, code: str, message: str, session_id: Optional[str] = None):
+        super().__init__(message)
+        self.code = code
+        self.session_id = session_id
+
+
+def import_session(archive: Path, root: Path) -> Path:
+    """Add a recording exported from the phone (a zip of one session folder) to `root`.
+    Only the files a recording consists of are taken. Raises ValueError if it can't be used."""
+    try:
+        z = zipfile.ZipFile(archive)
+    except zipfile.BadZipFile as e:
+        raise ImportRefused("not_zip", "not a zip file") from e
+    with z:
+        files = [(i, m) for i in z.infolist() for m in [IMPORTED_FILE.fullmatch(i.filename)] if m]
+        ids = {m.group(1) for _, m in files}
+        if len(ids) != 1:
+            raise ImportRefused("not_one", "the zip does not contain exactly one recording")
+        session_id = ids.pop()
+        target = root / session_id
+        if target.exists():
+            raise ImportRefused("exists", f"recording {session_id} already exists", session_id)
+        # unpacked next to `root` and moved in when complete: a running server never sees half of it
+        with tempfile.TemporaryDirectory(prefix=".import-", dir=root.parent) as tmp:
+            d = Path(tmp) / session_id
+            d.mkdir()
+            try:
+                for info, m in files:
+                    with z.open(info) as src, open(d / m.group(2), "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+            except (zipfile.BadZipFile, zlib.error, EOFError) as e:
+                raise ImportRefused("damaged", f"the zip is damaged: {e}", session_id) from e
+            meta = read_meta(d)
+            if not meta or meta.get("id") != session_id:
+                raise ImportRefused("missing", "meta.json is missing or belongs to another recording", session_id)
+            if meta.get("state") != "closed":
+                raise ImportRefused("running", "the recording is still running", session_id)
+            missing = [c for c in meta.get("chunks", []) if not (d / c).exists()]
+            if missing:
+                raise ImportRefused("missing", f"files missing: {', '.join(missing)}", session_id)
+            d.rename(target)
+    return target
 
 
 def list_session_dirs(root: Path) -> List[Path]:

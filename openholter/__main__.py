@@ -30,7 +30,8 @@ def setup_logging(cfg, verbose: bool = False, stderr: bool = True) -> None:
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
-    fh = logging.handlers.RotatingFileHandler(cfg.logs_dir / "openholter.log", maxBytes=5_000_000, backupCount=5)
+    fh = logging.handlers.RotatingFileHandler(cfg.logs_dir / "openholter.log", maxBytes=5_000_000, backupCount=5,
+                                              encoding="utf-8")  # Windows would use its ANSI code page
     fh.setFormatter(fmt)
     root.addHandler(fh)
     if stderr and not (os.environ.get("OPENHOLTER_NO_STDERR") or os.environ.get("HEARTH_NO_STDERR")):  # under launchd the rotating file is enough
@@ -166,6 +167,8 @@ def main() -> None:
     sn.add_argument("--hours", type=float, default=7.5)
     sn.add_argument("--days-ago", type=int, default=1)
     sn.add_argument("--seed", type=int, default=11)
+    im = sub.add_parser("import", help="tuo puhelimella tehty tallenne (zip)")
+    im.add_argument("archive", type=Path, nargs="+")
     sub.add_parser("set-password", help="aseta käyttöliittymän salasana (basic auth)")
     sub.add_parser("doctor", help="tarkista ympäristö ja Bluetooth-oikeus")
     va = sub.add_parser("validate", help="validoi lyöntianalyysi PhysioNet-tietokantoja vasten")
@@ -212,6 +215,17 @@ def main() -> None:
         d = generate_night(cfg.sessions_dir, args.hours, start, args.seed,
                            progress=lambda f: print(f"\r{f * 100:5.1f} %", end="", flush=True))
         print(f"\nKirjoitettu {d}")
+    elif cmd == "import":
+        from .storage import import_session
+        failed = False
+        for a in args.archive:
+            try:
+                print(f"Tuotu: {import_session(a, cfg.sessions_dir)}")
+            except (OSError, ValueError) as e:
+                failed = True
+                print(f"Ei tuotu: {a}: {e}", file=sys.stderr)
+        if failed:
+            sys.exit(1)
     elif cmd == "set-password":
         from .server import hash_password
         user = input(f"Käyttäjätunnus [{cfg.auth.username}]: ").strip() or cfg.auth.username

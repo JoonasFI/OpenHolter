@@ -437,6 +437,122 @@ def test_recovery_window_values():
     assert abs(w[2]["moving"] - 1 / 3) < 0.01 and "breath" not in w[2]
 
 
+def test_import_recording_from_phone():
+    import json
+    import zipfile
+
+    from openholter.storage import import_session, read_meta
+    sid = "2026-12-10_182415"
+
+    def pack(path, meta, extra=(), name=sid):
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr(f"{name}/", "")
+            z.writestr(f"{name}/meta.json", json.dumps(meta))
+            z.writestr(f"{name}/chunk-0000.rec.gz", gzip.compress(b""))
+            z.writestr(f"{name}/phone.jsonl", "{}\n")
+            for f in extra:
+                z.writestr(f, "x")
+        return path
+
+    def refused(archive, root):
+        try:
+            import_session(archive, root)
+        except ValueError:
+            return True
+        return False
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        root = tmp / "data" / "sessions"
+        root.mkdir(parents=True)
+        good = {"id": sid, "state": "closed", "chunks": ["chunk-0000.rec.gz"]}
+        for bad in ({**good, "state": "recording"}, {**good, "id": "other"}, {**good, "chunks": ["chunk-0001.rec.gz"]}):
+            assert refused(pack(tmp / "bad.zip", bad), root)
+        assert refused(pack(tmp / "bad.zip", good, name="../evil"), root)
+        (tmp / "text.zip").write_text("no")
+        assert refused(tmp / "text.zip", root)
+        assert list(root.iterdir()) == []
+
+        d = import_session(pack(tmp / "ok.zip", good, extra=("../evil", f"{sid}/../../evil", f"{sid}/cache/x.npz")), root)
+        assert read_meta(d) == good
+        assert sorted(p.name for p in d.iterdir()) == ["chunk-0000.rec.gz", "meta.json", "phone.jsonl"]
+        assert [p.name for p in (tmp / "data").iterdir()] == ["sessions"] and not (tmp / "evil").exists()
+        assert refused(tmp / "ok.zip", root)  # never overwrites
+
+
+def test_import_over_http():
+    """POST /api/import: the zip as the body; a machine-readable reason when it is refused."""
+    import asyncio
+    import io
+    import json
+    import os
+    import zipfile
+
+    from openholter.collector import Collector
+    from openholter.config import load_config
+    from openholter.live import LiveHub
+    from openholter.server import create_app
+
+    sid = "2026-12-10_201500"
+
+    def pack(meta):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr(f"{sid}/meta.json", json.dumps(meta))
+            z.writestr(f"{sid}/chunk-0000.rec.gz", gzip.compress(b""))
+        return buf.getvalue()
+
+    class Analyzer:
+        running, queue, asked = None, [], []
+        def request(self, session_id):
+            self.asked.append(session_id)
+
+    async def post(app, body):
+        out = {}
+        parts = [body[i:i + 1000] for i in range(0, len(body), 1000)] or [b""]  # arrives in pieces
+
+        async def receive():
+            chunk = parts.pop(0)
+            return {"type": "http.request", "body": chunk, "more_body": bool(parts)}
+
+        async def send(m):
+            if m["type"] == "http.response.start":
+                out["status"] = m["status"]
+            elif m["type"] == "http.response.body":
+                out["body"] = out.get("body", b"") + m.get("body", b"")
+
+        scope = {"type": "http", "method": "POST", "path": "/api/import", "raw_path": b"/api/import",
+                 "query_string": b"", "headers": [(b"content-type", b"application/zip")],
+                 "http_version": "1.1", "scheme": "http", "server": ("test", 80), "client": ("test", 1)}
+        await app(scope, receive, send)
+        return out["status"], json.loads(out["body"])
+
+    with tempfile.TemporaryDirectory() as d:
+        old = os.environ.get("OPENHOLTER_HOME")
+        os.environ["OPENHOLTER_HOME"] = d
+        async def run():
+            cfg = load_config()
+            analyzer = Analyzer()
+            app = create_app(cfg, Collector(cfg, LiveHub()), LiveHub(), analyzer)
+            good = {"id": sid, "state": "closed", "chunks": ["chunk-0000.rec.gz"]}
+            assert await post(app, b"not a zip") == (400, {"error": "not_zip", "id": None, "detail": "not a zip file"})
+            status, body = await post(app, pack({**good, "state": "recording"}))
+            assert (status, body["error"], body["id"]) == (400, "running", sid)
+            assert await post(app, pack(good)) == (200, {"id": sid})
+            assert analyzer.asked == [sid] and (cfg.sessions_dir / sid / "meta.json").exists()
+            status, body = await post(app, pack(good))
+            assert (status, body["error"], body["id"]) == (400, "exists", sid)
+            assert sorted(p.name for p in cfg.sessions_dir.parent.iterdir() if p.name.startswith(".")) == []
+
+        try:
+            asyncio.run(run())
+        finally:
+            if old is None:
+                os.environ.pop("OPENHOLTER_HOME")
+            else:
+                os.environ["OPENHOLTER_HOME"] = old
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

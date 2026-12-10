@@ -439,6 +439,22 @@ class Controller(AppKit.NSObject, protocols=[objc.protocolNamed("WKNavigationDel
             self, _web: Any, message: str, _frame: Any, handler: Any) -> None:
         handler(_alert("OpenHolter", str(message), ["OK", t("Peru", "Cancel")]) == 0)
 
+    def webView_runOpenPanelWithParameters_initiatedByFrame_completionHandler_(
+            self, _web: Any, params: Any, _frame: Any, handler: Any) -> None:
+        """A file input (Import recording): WKWebView shows no file dialog unless the app does."""
+        panel = AppKit.NSOpenPanel.openPanel()
+        panel.setCanChooseFiles_(True)
+        panel.setCanChooseDirectories_(False)
+        panel.setAllowsMultipleSelection_(bool(params.allowsMultipleSelection()))
+        panel.setAllowedFileTypes_(["zip"])
+        panel.setPrompt_(t("Tuo", "Import"))
+        AppKit.NSApp.activateIgnoringOtherApps_(True)
+        if self.window is not None:
+            panel.beginSheetModalForWindow_completionHandler_(
+                self.window, lambda result: handler(panel.URLs() if result == AppKit.NSModalResponseOK else None))
+        else:
+            handler(panel.URLs() if panel.runModal() == AppKit.NSModalResponseOK else None)
+
 
 def run(service: Service, cfg: Any, open_window: bool) -> None:
     app = AppKit.NSApplication.sharedApplication()

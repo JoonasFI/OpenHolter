@@ -6,19 +6,21 @@ import base64
 import hashlib
 import hmac
 import os
+import tempfile
 import threading
 import time
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import Body, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, build_id
 from . import posture as P
 from .analysis import Analyzer, compute_beats, read_beats, read_result
-from .storage import read_meta, write_json_atomic
+from .storage import ImportRefused, import_session, read_meta, write_json_atomic
 from .trash import Trash
 from .collector import Collector
 from .config import Config
@@ -391,6 +393,27 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
             write_json_atomic(d / "meta.json", meta)
         store.forget(session_id)
         return {"deleted": event_id}
+
+    # ---------------------------------------------------------------- import
+
+    @app.post("/api/import")
+    async def import_recording(request: Request) -> Any:
+        """A recording exported from the phone: the zip is the request body. It is streamed to a
+        file, since a long recording is big, and unpacked by storage.import_session."""
+        cfg.sessions_dir.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=".upload-", suffix=".zip", dir=cfg.sessions_dir.parent)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                async for chunk in request.stream():
+                    f.write(chunk)
+            try:
+                d = await run_in_threadpool(import_session, Path(name), cfg.sessions_dir)
+            except ImportRefused as e:
+                return JSONResponse({"error": e.code, "id": e.session_id, "detail": str(e)}, status_code=400)
+        finally:
+            os.unlink(name)
+        analyzer.request(d.name)
+        return {"id": d.name}
 
     # ---------------------------------------------------------------- delete / trash
 
