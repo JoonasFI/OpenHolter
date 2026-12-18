@@ -721,6 +721,8 @@ def test_recorder_section():
         w = SessionWriter(Path(tmp), {"name": "H10"}, {}, manual=True)
         assert public_meta(w.meta)["recorder"]["kind"] == "desktop" and w.meta["recorder"]["app_version"]
         w.flush()
+        if w._chunk is not None:
+            w._chunk.close()  # a crash releases the file too; Windows cannot delete an open one
         r = SessionWriter.resume(w.dir, read_meta(w.dir))
         ev = r.meta["events"][-1]
         assert ev["kind"] == "resumed" and ev["id"] and ev["wall_ns"]
