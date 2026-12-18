@@ -192,6 +192,16 @@ RUN_MIN = 3
 MORPH_REACH = 40           # template from normal beats within this many beats
 LONG_RUN_BPM = 100.0       # runs of >= RUN_RATE_FROM beats must be faster than this (tachycardia)
 RUN_RATE_FROM = 3
+# Noise (v8): an ectopic beat stands alone among clean beats, while noise lasts seconds and spoils
+# the beats around it too. A detection is set aside when either neighbouring beat sits among sharp
+# peaks. Chosen on the MIT-BIH Noise Stress Test Database (electrode motion added to records 118 and
+# 119) and checked on MIT-BIH: the detection's own surroundings cost real (wide, notched) VES.
+NOISE_WIN = 0.6            # s either side of the beat, at most half the reference interval
+NOISE_PEAK = 0.5           # a peak counts when |ECG| is above half the recording's typical QRS
+NOISE_PEAKS = 6            # ... and this many or more of them around a neighbouring beat is noise
+TWIN_CORR = 0.85           # VES by shape alone: another VES of the recording correlates at least this well
+TWIN_FILTER = True         # off only to measure what the twin check adds
+DEBUG_FEATURES = False     # validation only: per-event noise features in the details
 
 
 def _sliding(x: np.ndarray, k: int) -> np.ndarray:
@@ -352,9 +362,37 @@ def p_wave_presence(base: np.ndarray, r: np.ndarray, fs: float, good: np.ndarray
     return coh, amp
 
 
+def noise_peaks(base: np.ndarray, r: np.ndarray, fs: float, typical: float, ref: np.ndarray) -> np.ndarray:
+    """Per beat: sharp peaks above half the typical QRS within ±NOISE_WIN s (at most half the
+    reference interval, so the neighbouring beats stay outside). A clean beat has one or two."""
+    a = np.abs(base)
+    is_peak = np.zeros(len(a), bool)
+    if len(a) > 2:
+        is_peak[1:-1] = (a[1:-1] > a[:-2]) & (a[1:-1] >= a[2:]) & (a[1:-1] > NOISE_PEAK * typical)
+    cum = np.concatenate([[0], np.cumsum(is_peak)])
+    half = np.minimum(NOISE_WIN, 0.5 * np.where(np.isfinite(ref), ref, 1.0))
+    k = np.maximum(1, (half * fs).astype(int))
+    lo, hi = np.clip(r - k, 0, len(a)), np.clip(r + k + 1, 0, len(a))
+    return cum[hi] - cum[lo]
+
+
+def noise_around(base: np.ndarray, r: np.ndarray, fs: float, typical: float,
+                 ref: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Per beat: the number of sharp peaks above half the typical QRS within ±NOISE_WIN s (at most
+    half the reference interval, so the neighbouring beats stay outside), and the median absolute
+    sample-to-sample difference in ±1 s relative to the typical QRS."""
+    peaks = noise_peaks(base, r, fs, typical, ref)
+    d = np.abs(np.diff(base))
+    w = int(fs)
+    hf = np.array([np.median(d[max(0, i - w):min(len(d), i + w)]) if len(d) else 0.0 for i in r]) / max(typical, 1e-9)
+    return peaks, hf
+
+
 def classify_beats(t: np.ndarray, uv: np.ndarray, fs: float, duration: float,
-                   no_contact: Optional[List[List[float]]] = None) -> Dict[str, Any]:
-    """Premature beats, runs and irregular-rhythm episodes from the ECG (analysis v5)."""
+                   no_contact: Optional[List[List[float]]] = None, noise_filter: bool = True) -> Dict[str, Any]:
+    """Premature beats, runs and irregular-rhythm episodes from the ECG (analysis v8). With
+    `noise_filter` detections next to noisy beats, and VES by shape alone whose shape is not seen
+    again, are set aside: listed in "noise_events" with the reason ("noise" / "lonely")."""
     r, base = detect_r_peaks(t, uv, fs)
     out: Dict[str, Any] = {"method": "ecg", "beats": 0, "events": [], "details": [],
                            "af_episodes": [], "runs": []}
@@ -532,17 +570,82 @@ def classify_beats(t: np.ndarray, uv: np.ndarray, fs: float, duration: float,
         if b not in accepted:
             accepted[b] = {"kind": "ves", "premature": False, "ref": ref[b], "comp": False, "seq": 1}
 
+    # --- signal quality: the time between beats that is clean enough to judge extra beats in
+    # (both beats usable and neither among sharp noise peaks); rates per hour use this time
+    pk_all = noise_peaks(base, r, fs, typical, ref)
+    quiet = pk_all < NOISE_PEAKS
+    clean_pair = good_pair & quiet[:-1] & quiet[1:]
+    out["clean_s"] = round(float(rr[clean_pair].sum()), 1)
+    out["noisy_s"] = round(float(rr[good_pair & ~clean_pair].sum()), 1)
+    out["judged_s"] = round(max(0.0, float(duration) - 2 * EDGE_S), 1)  # the edges are never judged
+
+    # --- (f) noise: a detection next to beats among jagged peaks is set aside
+    noisy_b: Dict[int, str] = {}
+    if accepted:
+        npk, nhf = noise_around(base, r, fs, typical, ref)
+        hf_usual = float(np.median(nhf[ok])) if ok.any() else float(np.median(nhf))
+        if DEBUG_FEATURES:
+            for b0 in accepted:
+                nbr = [x for x in (b0 - 1, b0 + 1) if 0 <= x < nb]
+                accepted[b0]["_f"] = {"pk": int(npk[b0]), "hf": round(float(nhf[b0] / hf_usual), 2),
+                                      "nb_fit": bool(nb_fit[b0]),
+                                      "nb_pk": max(int(npk[x]) for x in nbr) if nbr else 0,
+                                      "nb_hf": round(max(float(nhf[x]) for x in nbr) / hf_usual, 2) if nbr else 0.0,
+                                      "nb_corr": round(min(float(np.nan_to_num(corr_s[x], nan=-1)) for x in nbr), 3) if nbr else -1.0,
+                                      "nb_ves": bool(any(x in accepted for x in nbr))}
+        for b in accepted:
+            nbr = [x for x in (b - 1, b + 1) if 0 <= x < nb]
+            if nbr and max(npk[x] for x in nbr) >= NOISE_PEAKS:
+                noisy_b[b] = accepted[b]["kind"]
+    # --- (g) a VES by shape alone must have a twin: an ectopic focus repeats its shape, noise does not
+    lonely: List[int] = []
+    shape_only = [b for b, a in accepted.items() if a["kind"] == "ves" and not a["premature"] and b not in noisy_b]
+    if shape_only:
+        vs = [b for b, a in accepted.items() if a["kind"] == "ves" and b not in noisy_b]
+        pre, post = int(QRS_PRE * fs), int(QRS_POST * fs)
+        w, inside = _windows(base, r[np.array(vs)], pre, post)
+        w = w - w.mean(axis=1, keepdims=True)
+        nrm = np.linalg.norm(w, axis=1)
+        w = w / np.where(nrm > 0, nrm, 1)[:, None]
+        with np.errstate(all="ignore"):  # Accelerate's matmul can warn spuriously on macOS
+            cc = np.nan_to_num(w @ w.T, nan=-1.0, posinf=-1.0, neginf=-1.0)
+        np.fill_diagonal(cc, -1)
+        idx = {b: i for i, b in enumerate(vs)}
+        for b in shape_only:
+            i = idx[b]
+            twin = float(cc[i].max()) if len(vs) > 1 else -1.0
+            if DEBUG_FEATURES:
+                accepted[b].setdefault("_f", {})["twin"] = round(twin, 3)
+            if not inside[i] or twin < TWIN_CORR:
+                lonely.append(b)
+    def detail(b: int) -> Dict[str, Any]:
+        a = accepted[b]
+        return {"t": round(float(rt[b]), 3), "kind": a["kind"], "compensatory": bool(a["comp"]),
+                "couplet": a["seq"] == 2, "premature": a["premature"],
+                "run": a["seq"] >= RUN_MIN, "in_af": bool(in_af[b]),
+                "rr_ms": round(float(prev[b]) * 1000), "pause_ms": round(float(nxt[b]) * 1000),
+                "ref_ms": round(float(a["ref"]) * 1000),
+                "corr": None if not has_m[b] else round(float(corr[b]), 3),
+                "width_diff_ms": None if not has_m[b] else round(float(dwid[b]) * 1000),
+                **({"_f": a["_f"]} if "_f" in a else {})}
+
+    set_aside = {b: "noise" for b in noisy_b}
+    set_aside.update({b: "lonely" for b in lonely if b not in set_aside})
+    # full details, so that a set-aside detection can be shown and restored by hand
+    out["noise_events"] = [{**detail(b), "reason": why} for b, why in sorted(set_aside.items())]
+    if noise_filter and TWIN_FILTER:
+        for b in lonely:
+            del accepted[b]
+    if noise_filter and noisy_b:
+        for b in noisy_b:
+            del accepted[b]
+        nt = [float(rt[b]) for b in noisy_b]
+        runs = [x for x in runs if not any(x["start"] - 0.01 <= v <= x["end"] + 0.01 for v in nt)]
+
     events, details = [], []
     for b in sorted(accepted):
-        a = accepted[b]
         events.append(round(float(rt[b]), 3))
-        details.append({"t": round(float(rt[b]), 3), "kind": a["kind"], "compensatory": bool(a["comp"]),
-                        "couplet": a["seq"] == 2, "premature": a["premature"],
-                        "run": a["seq"] >= RUN_MIN, "in_af": bool(in_af[b]),
-                        "rr_ms": round(float(prev[b]) * 1000), "pause_ms": round(float(nxt[b]) * 1000),
-                        "ref_ms": round(float(a["ref"]) * 1000),
-                        "corr": None if not has_m[b] else round(float(corr[b]), 3),
-                        "width_diff_ms": None if not has_m[b] else round(float(dwid[b]) * 1000)})
+        details.append(detail(b))
     out["events"] = events
     out["details"] = details
     out["runs"] = runs

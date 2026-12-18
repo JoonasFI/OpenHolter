@@ -6,7 +6,7 @@ Tämä sivu kertoo, miten OpenHolterin lyönti- ja lisälyöntianalyysi on testa
 Myös heikot kohdat on kerrottu, ja myös ne kohdat, joissa uusi versio on vanhaa huonompi. Testin voi ajaa itse
 uudelleen, ja tuloksen pitäisi olla bitilleen sama.
 
-**Uusin versio:** analyysiversio 6 (`openholter/beats.py`), testattu 5.11.2026, ks. [Analyysiversio 6](#analyysiversio-6-uusin). Analyysiversio 5 testattiin 3.11.2026.
+**Uusin versio:** analyysiversio 8 (`openholter/beats.py`), testattu 11.12.2026, ks. [Analyysiversio 8](#analyysiversio-8-uusin-kohina). Analyysiversio 6 testattiin 5.11.2026, ks. [Analyysiversio 6](#analyysiversio-6). Analyysiversio 5 testattiin 3.11.2026.
 Edellisen version (analyysiversio 4) tulokset ovat [alempana ennallaan](#analyysiversio-4-aiempi-tulos-ennallaan).
 
 **Raakatulokset ja tallennekohtaiset taulukot** (`docs/validation/`):
@@ -19,7 +19,93 @@ Edellisen version (analyysiversio 4) tulokset ovat [alempana ennallaan](#analyys
 > OpenHolter ei ole lääkinnällinen laite. Validointi kertoo algoritmin suorituskyvystä tunnetussa
 > tutkimusaineistossa, ei siitä, sopiiko se diagnoosiin. Se ei sovi.
 
-## Analyysiversio 6 (uusin)
+## Analyysiversio 8 (uusin): kohina
+
+Versio 8 tehtiin, kun oikealla H10:llä tehdyn häiriöisen testitallenteen VES-havainnoista suurin osa osoittautui EKG:tä
+katsomalla kohinaksi. Lyöntien tunnistus ja luokittelu ovat ennallaan versiosta 6 (versio 7
+muutti vain sykevälivaihtelun laskentaa). Uutta on kaksi EKG:stä tehtävää tarkistusta, jotka jättävät havainnon pois (kolmas, vyön oma RR, on kuvattu alempana):
+
+1. **Naapurilyöntien kohina.** Lisälyönti on yksittäinen poikkeava lyönti puhtaiden lyöntien välissä, kohina kestää
+   sekunteja ja vääristää myös viereiset lyönnit. Havainto jätetään pois, jos jommankumman naapurilyönnin ympärillä
+   (±0,6 s, enintään puoli lyöntiväliä) on vähintään kuusi terävää piikkiä, jotka ovat yli puolet tavallisen QRS:n korkeudesta.
+2. **Toistumaton muoto.** Pelkän muodon perusteella löydetty VES (ei ennenaikainen) hyväksytään vain, jos tallenteessa on
+   toinen samanmuotoinen VES (QRS-ikkunan korrelaatio vähintään 0,85). Sama kammiopesäke toistaa muotonsa, kohina ei.
+
+Pois jätetyt havainnot tallentuvat analyysiin erikseen (`noise_events`), ja suodatuksen voi kytkeä pois Asetuksista.
+
+**Miten valittiin:** havainnon omasta ympäristöstä laskettu kohina (piikit ja suurtaajuinen vaihtelu) kokeiltiin ensin, mutta se
+hylkäsi MIT-BIH:ssa myös oikeita, leveitä VES-lyöntejä (VES-herkkyys 82,4 → 75,7 %). Naapurilyöntien kohina erotti kohinan
+parhaiten. Raja (6 piikkiä) ja korrelaatioraja (0,85) valittiin Noise Stress Test -aineistolla ja tarkistettiin MIT-BIH:lla
+ja testitallenteella. **Tälle versiolle ei siis ole puhdasta testiaineistoa:** NSTDB on säätödataa, ja MIT-BIH sekä
+testitallenne on nähty. INCARTia, SVDB:tä ja AFDB:tä ei ajettu uudelleen, koska aineistot eivät olleet tällä koneella.
+Suodatus ei muuta eteisvärinäjaksojen tunnistusta.
+
+**MIT-BIH Noise Stress Test Database** (PhysioNet): MIT-BIH:n tallenteet 118 ja 119, joihin on lisätty viidennestä minuutista
+alkaen kahden minuutin jaksoissa oikeaa elektrodin liikkeestä tallennettua kohinaa kuudella signaali-kohinasuhteella. Kardiologien
+lyöntimerkinnät ovat samat kuin puhtaassa tallenteessa. VES Se / +P prosentteina, v7 → v8:
+
+| Signaali-kohinasuhde | VES v7 | VES v8 |
+|---|---:|---:|
+| 24 dB (lähes puhdas) | 100,0 / 98,9 | 100,0 / 99,7 |
+| 18 dB | 99,2 / 95,8 | 99,2 / 96,6 |
+| 12 dB | 96,0 / 60,5 | 95,2 / 67,1 |
+| 6 dB | 67,2 / 26,6 | 65,1 / 36,1 |
+| 0 dB | 58,6 / 27,4 | 54,3 / 51,5 |
+| −6 dB | 53,2 / 36,9 | 51,1 / 76,3 |
+
+**MIT-BIH** (Se / +P): VES 82,4 / 90,8 → **80,6 / 92,1** (DS1 82,2 / 90,0 → 79,8 / 90,7; DS2 82,6 / 91,8 → 81,6 / 93,8).
+SVES 32,9 / 69,4 → 32,9 / 69,4. Oikeista VES-lyönneistä menetetään siis noin 2 prosenttiyksikköä, ja vääriä VES-merkintöjä tulee vähemmän.
+
+**H10-testitallenne:** suurin osa vääristä havainnoista jäi pois. Tallenteita on vain yksi, joten lukuja ei esitetä.
+
+### Laajempi testi: simuloitu kohina koko MIT-BIH:iin
+
+NSTDB:ssä on vain kaksi tallennetta, ja ne olivat säätödataa. Siksi samaa menettelyä sovellettiin kaikkiin MIT-BIH:n
+tallenteisiin. NSTDB:n kohinatallenteista (elektrodin liike `em` ja lihasjännitys `ma`) lisättiin kohinaa PhysioNetin `nst`-ohjelman
+tavalla. Signaali-kohinasuhde laskettiin nst:n määritelmällä: QRS:n huipusta huippuun -amplitudi ja kohinan RMS. Kohina oli
+päällä viidennestä minuutista alkaen joka toiset kaksi minuuttia, ja kullekin tallenteelle otettiin kohinaa eri kohdasta
+(kiinteä siemenluku). Säätötallenteet 118 ja 119 on jätetty pois kaikista luvuista. **Tämä on siis lähin puhdas testi, joka
+versiolle 8 on.** Ehdoton se ei ole, koska kohinatyypit ovat samat, joilla raja valittiin. VES Se / +P prosentteina,
+suodatin pois → päällä:
+
+| Ehto | VES kaikki | VES kohinajaksoilla | VES puhtailla jaksoilla | SVES |
+|---|---:|---:|---:|---:|
+| Ei lisättyä kohinaa | 81,1 / 90,1 → 79,2 / 91,5 | – | – | 30,8 / 67,5 → 30,8 / 67,5 |
+| em 12 dB | 79,6 / 76,5 → 77,5 / 78,3 | 76,1 / 65,7 → 74,0 / 67,3 | 83,0 / 90,1 → 81,1 / 92,0 | 21,4 / 59,8 → 21,2 / 60,0 |
+| em 6 dB | 72,1 / 37,2 → 69,2 / 41,8 | 61,6 / 20,9 → 57,8 / 23,9 | 82,6 / 89,5 → 80,8 / 91,4 | 16,1 / 38,9 → 15,9 / 40,3 |
+| em 0 dB | 63,7 / 20,0 → 58,6 / 26,9 | 44,3 / 8,2 → 35,8 / 10,4 | 83,3 / 89,2 → 81,6 / 91,1 | 13,1 / 25,2 → 12,9 / 30,3 |
+| ma 6 dB | 65,7 / 23,1 → 54,7 / 45,5 | 48,7 / 10,3 → 29,2 / 19,2 | 82,8 / 89,5 → 80,5 / 91,3 | 15,5 / 42,1 → 14,6 / 51,1 |
+
+**Tulkinta, rehellisesti:** suodatin parantaa VES-merkintöjen osuvuutta muillakin kuin säätötallenteilla, mutta vähemmän
+kuin NSTDB:n luvut antoivat ymmärtää. Hinta on selvä: oikeita VES-lyöntejä menetetään puhtaassa signaalissa noin 2 ja kohinassa
+2–5 prosenttiyksikköä. Lihasjännityskohinassa menetys on 11 prosenttiyksikköä, ja kohinajaksojen sisällä herkkyys putoaa lähes
+puoleen. Eniten menettävät tallenteet, joissa on paljon erimuotoisia VES-lyöntejä (200, 203, 208, 233). 6 dB:ssä ja sitä
+voimakkaammassa kohinassa VES-merkinnöistä on oikeita alle puolet suodattimen kanssakin. Suodatin vähentää vääriä havaintoja,
+mutta voimakkaasta kohinasta se ei tee luotettavaa. Tämän vuoksi pois jätetyt havainnot näkyvät EKG:n tarkastelussa ja ne voi
+palauttaa käsin. Ajo: `.venv/bin/python docs/validation/noise_stress.py` (noin 80 s), tulokset
+[`mitdb-noise-v8-results.json`](validation/mitdb-noise-v8-results.json).
+
+### Vyön oma RR ja luotettava aika
+
+H10 tunnistaa lyönnit myös itse ja lähettää RR-välit, jotka tallentuvat EKG:n rinnalle. Ennenaikainen lyönti jätetään pois,
+jos vyön RR-välit pysyvät tasaisina (kaikki ±15 % mediaanista) koko 7 sekunnin ikkunan ajan eikä vyön datassa ole aukkoja.
+Oikea ennenaikainen lyönti näkyisi vyölle joko lyhyenä välinä tai, jos vyö ohittaisi sen, kaksinkertaisena välinä. Sääntöä ei
+voi validoida MIT-BIH:lla, koska siinä ei ole vyön dataa, joten yllä olevat luvut ovat ilman sitä. Testitallenteessa se
+poisti havaintoja, jotka v8:n muut säännöt olivat jättäneet. Jos vyö näkee saman lyhyen välin ja tauon kuin EKG, havaintoon
+merkitään "vyö vahvistaa", mutta lukuja se ei muuta, koska vyö voi
+erehtyä samasta kohinasta.
+
+Lisälyöntien tuntiluku lasketaan nyt ajasta, jolloin signaali oli riittävän puhdas lisälyöntien arvioimiseen. Tällöin kumpikin
+lyönti on hyväksytty, eikä kummankaan ympärillä ole kohinapiikkejä. Ensimmäistä ja viimeistä minuuttia ei arvioida.
+MIT-BIH:n tallenteissa tämä on mediaanina 99,7 % arvioidusta ajasta, ja vain tallenteessa 228 alle 85 %. Analyysikortti
+kertoo luotettavan ajan, kun se jää alle 85 %:n.
+
+**Tulkinta:** kohtalaisessa kohinassa (12–6 dB) suurin osa vääristä havainnoista jää edelleen jäljelle: VES-merkinnöistä on 6 dB:ssä
+oikeita vain noin kolmannes. Voimakkaassa kohinassa suodatus auttaa eniten. Kohinaisen tallenteen lisälyöntiluvut kannattaa
+siksi tarkistaa EKG-näkymästä. Raakatulokset: [`mitdb-v8-results.json`](validation/mitdb-v8-results.json) ·
+[`nstdb-v8-results.json`](validation/nstdb-v8-results.json) (tallennekohtaiset taulukot `-records.md`).
+
+## Analyysiversio 6
 
 Versio 6 tehtiin, koska v5:n SVES ei yleistynyt ja QRS-tunnistus rajoitti kaikkea muuta. Alla olevat v5:n ja v4:n
 osiot ovat ennallaan.

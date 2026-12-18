@@ -1,0 +1,529 @@
+/* The shared OpenHolter look (design system "Iltarusko"), laid over app.css.
+   Colours and sizes come from tokens.css; this file maps the app's own variables onto them and
+   restyles the shared parts: type, background, cards, tiles, buttons and marks.
+   Rules: a fill is a measurement, a mark is a finding. Heart rate blue, variability violet,
+   breathing teal, position copper, the recording itself grey. Red is for recording, stopping,
+   deleting, VES and poor signal; yellow for SVES and warnings; magenta for symptoms; green only
+   for good signal. The ECG is white on dark and near-black on light. */
+
+@font-face {
+  font-family: Montserrat;
+  font-weight: 100 900; /* one weight: every weight maps to Medium, nothing is synthesised */
+  font-display: swap;
+  src: url("/static/fonts/Montserrat-Medium.ttf") format("truetype");
+}
+
+:root {
+  --mono: var(--font);
+  --faint: var(--muted);
+  --none: var(--muted);
+  --radius: var(--radius-tile);
+  --rec: var(--ves); /* recording (the pulsing dot, the live chip): red by the rules above */
+  --ecg-rgb: 255, 84, 112;
+  --ecg-glow: rgba(255, 84, 112, 0.45);
+  --hr: var(--heart);
+  --hr-rgb: 131, 179, 249;
+  --hr-band: rgba(131, 179, 249, 0.16);
+  --hr-hi: var(--heart);
+  --grid-minor: rgba(var(--ink-rgb), 0.05);
+  --grid-major: rgba(var(--ink-rgb), 0.11);
+  --paper: transparent;
+  --l1: var(--heart);
+  --l2: var(--breath);
+  --l3: var(--text);
+  --glass: color-mix(in srgb, var(--text) 6%, var(--bg));
+  --fa: 62%; --fb: 58%; --fp: 62%;
+  --panel-solid: var(--panel);
+  --panel-hi: color-mix(in srgb, var(--text) 10%, var(--panel));
+  --hover-card: color-mix(in srgb, var(--text) 9%, var(--panel));
+}
+:root[data-theme="light"] {
+  --ecg-rgb: 209, 26, 66;
+  --ecg-glow: rgba(209, 26, 66, 0.25);
+  --hr-rgb: 10, 68, 144;
+  --hr-band: rgba(10, 68, 144, 0.12);
+  --glass: var(--panel);
+}
+html.eyesaver { --fb: 62%; --fp: 64%; --ecg-rgb: 238, 138, 126; --hr-rgb: 143, 176, 216; --hr-band: rgba(143, 176, 216, 0.14); }
+html.eyesaver[data-theme="light"] { --fa: 78%; --fb: 78%; --ecg-rgb: 166, 60, 50; --hr-rgb: 51, 84, 127; --hr-band: rgba(51, 84, 127, 0.12); }
+
+/* ------------------------------------------------------------------ type */
+body, button, input, select, textarea { font-family: var(--font); }
+body { font-size: 15px; line-height: 1.5; }
+body * { font-weight: 500 !important; }
+.num { font-variant-numeric: normal; } /* the tabular 1 has a foot */
+
+/* ------------------------------------------------------------------ background: Iltarusko, lake, flat or own photo */
+body, :root[data-theme="light"] body, html.eyesaver body, html.eyesaver[data-theme="light"] body {
+  background: var(--bg);
+}
+html:not([data-bg="flat"]) body {
+  background-image: var(--scene, none);
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* ------------------------------------------------------------------ top bar and navigation */
+.topbar, html.eyesaver .topbar, html.eyesaver[data-theme="light"] .topbar {
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5);
+  border-bottom: 1px solid var(--line);
+}
+.brand { font-size: 16px; gap: 9px; }
+.brand img { border-radius: 22.4%; display: block; }
+.nav { background: none; border: 0; padding: 0; gap: 2px; }
+.nav a { border-radius: var(--radius-small); color: var(--muted); }
+.nav a.active { background: var(--glass); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+[data-tiles="frost"] .nav a.active { background: color-mix(in srgb, var(--panel) var(--fp), transparent); }
+
+/* ------------------------------------------------------------------ cards */
+.card, html.eyesaver .card {
+  background: var(--glass);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: var(--radius-tile);
+}
+[data-tiles="frost"] .card, [data-tiles="frost"] .btn:not(.primary):not(.danger):not(.sym-btn) {
+  background: color-mix(in srgb, var(--panel) var(--fp), transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5);
+}
+.card-title, .an-k, .stat .k, table.mini th {
+  font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--muted);
+}
+.card-head .meta { color: var(--muted); font-size: 13px; }
+.page-head h1 { font-size: 32px; letter-spacing: -0.02em; line-height: 1.15; }
+.night:hover { background: color-mix(in srgb, var(--panel) 80%, transparent); }
+
+/* ------------------------------------------------------------------ tiles: a fill is a measurement */
+.tile {
+  border-radius: var(--radius-tile); padding: 14px 16px; color: var(--tile-ink);
+  display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  background: linear-gradient(160deg, var(--hi), var(--lo)); box-shadow: inset 0 1px 0 var(--tile-edge);
+  border: 0; min-width: 0; position: relative;
+  transition: opacity var(--ms-enter) var(--curve-out);
+}
+.tile .k { display: flex; align-items: center; gap: 8px; font-size: 14px; color: inherit; text-transform: none; letter-spacing: 0; }
+.tile .k .ic { width: 17px; height: 17px; }
+.tile .v { font-size: var(--type-value); line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; color: inherit; margin: 0; }
+.tile .v small { font-size: .48em; letter-spacing: 0; margin-left: .22em; color: inherit; opacity: .85; }
+.tile .s { font-size: 13px; line-height: 1.25; color: inherit; opacity: .85; margin: 0; }
+.tile.heart { --hi: var(--heart-hi); --lo: var(--heart-lo); --ac: var(--heart); }
+.tile.hrv { --hi: var(--hrv-hi); --lo: var(--hrv-lo); --ac: var(--hrv); }
+.tile.breath { --hi: var(--breath-hi); --lo: var(--breath-lo); --ac: var(--breath); }
+.tile.posture { --hi: var(--posture-hi); --lo: var(--posture-lo); --ac: var(--posture); }
+.tile.system { --hi: var(--system-hi); --lo: var(--system-lo); --ac: var(--system); }
+[data-tiles="subtle"] .tile { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac) 28%, transparent); }
+[data-tiles="subtle"] .tile .ic { color: var(--ac); }
+[data-tiles="frost"] .tile {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--hi) var(--fa), transparent), color-mix(in srgb, var(--lo) var(--fb), transparent));
+  -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 34%, transparent), inset 0 0 0 1px color-mix(in srgb, #fff 12%, transparent);
+}
+/* on light, white text would need a near-solid tile: pale tinted glass and dark text instead */
+[data-theme="light"][data-tiles="frost"] .tile {
+  color: var(--text);
+  background: linear-gradient(160deg, color-mix(in srgb, color-mix(in srgb, var(--ac) 16%, var(--panel)) var(--fa), transparent), color-mix(in srgb, color-mix(in srgb, var(--ac) 16%, var(--panel)) var(--fb), transparent));
+}
+[data-theme="light"][data-tiles="frost"] .tile .ic { color: var(--ac); }
+.tile.wait { opacity: .45; }
+@media (prefers-reduced-transparency: reduce) {
+  [data-tiles="frost"] .tile { background: linear-gradient(160deg, var(--hi), var(--lo)); }
+  [data-tiles="frost"] .card { background: var(--panel); }
+}
+.ic { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* recording summary: six tiles */
+.stats { gap: 12px; }
+.stats .tile .v { font-size: 28px; }
+
+/* ------------------------------------------------------------------ buttons */
+.btn {
+  border: 0; border-radius: var(--radius-button); background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line-hi); min-height: 40px;
+  transition: transform var(--ms-enter) var(--curve-settle), background var(--ms-change);
+}
+.btn.sm { min-height: 34px; border-radius: var(--radius-small); }
+.btn:hover { background: color-mix(in srgb, var(--text) 10%, var(--panel)); }
+.btn:active { transform: scale(.96); transition-duration: var(--ms-press); }
+/* Start is white everywhere */
+.btn.primary, html.eyesaver .btn.primary, html.eyesaver[data-theme="light"] .btn.primary {
+  background: var(--text); color: var(--bg); box-shadow: none;
+}
+.btn.primary:hover { background: color-mix(in srgb, var(--text) 88%, var(--bg)); }
+/* the symptom button is magenta, stopping and deleting red */
+.btn.sym-btn, html.eyesaver .btn.sym-btn, .btn.primary.sym-btn {
+  color: #fff; background: linear-gradient(180deg, var(--symptom-hi), var(--symptom-lo)); box-shadow: inset 0 1px 0 var(--tile-edge);
+}
+.btn.sym-btn:hover { background: linear-gradient(180deg, var(--symptom-hi), var(--symptom-hi)); }
+.btn.danger, .btn.primary.danger {
+  color: #fff; background: linear-gradient(180deg, var(--danger-hi), var(--danger-lo)); box-shadow: inset 0 1px 0 var(--tile-edge);
+}
+.seg { border: 0; box-shadow: inset 0 0 0 1px var(--line-hi); border-radius: var(--radius-small); }
+.seg button.on, :root[data-theme="light"] .seg button.on { background: var(--text); color: var(--bg); }
+select { border-radius: var(--radius-small); }
+:focus-visible { outline: 2px solid var(--heart); outline-offset: 3px; }
+
+/* ------------------------------------------------------------------ marks, dots, chips */
+.pill { border: 0; box-shadow: inset 0 0 0 1px var(--line); background: var(--glass); }
+.pill.ok .dot { box-shadow: none; }
+.pill.rec { border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ves) 40%, transparent); background: color-mix(in srgb, var(--ves) 10%, var(--glass)); }
+.pill.rec .dot { box-shadow: none; animation: breathe 2.4s ease-in-out infinite; }
+.pill.wait .dot { background: var(--text); animation: breathe 1.8s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .pill .dot { animation: none !important; } }
+.chip { border: 0; box-shadow: inset 0 0 0 1px var(--line); background: var(--glass); border-radius: var(--radius-small); }
+.chip.live { color: var(--ves); }
+.beat-heart { color: var(--heart); filter: none; }
+.beat-heart.beat { filter: none; }
+.progress i { background: var(--heart); }
+
+/* ------------------------------------------------------------------ dialogs, popovers, toasts */
+.sheet { border-radius: 24px; border: 0; box-shadow: 0 0 0 1px var(--line-hi), 0 30px 80px rgba(0, 0, 0, calc(.6 * var(--shade))); }
+.popover { border-radius: var(--radius-button); }
+.modal { background: color-mix(in srgb, var(--bg) 72%, transparent); }
+
+/* ------------------------------------------------------------------ Live */
+.card-title { display: inline-flex; align-items: center; gap: 8px; }
+.card-title .ic { width: 17px; height: 17px; }
+.tile .card-head { margin-bottom: 8px; }
+.tile .card-title, .tile .card-head .meta, .tile .hint, .tile .substats, .tile .bpm .unit { color: inherit; }
+.tile .substats, .tile .bpm .unit, .tile .card-head .meta, .tile .hint { opacity: .85; }
+.tile .substats b { color: inherit; }
+.tile .beep-btn { color: inherit; border-color: color-mix(in srgb, currentColor 30%, transparent); }
+.lv-hr-card { justify-content: flex-start; }
+.lv-hr-card .beat-heart { color: inherit; }
+.bpm .value { font-size: var(--type-hero); }
+.posture-card { justify-content: flex-start; }
+.posture-card .btn { background: color-mix(in srgb, var(--panel) 35%, transparent); color: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent); }
+.rec-time { font-size: var(--type-value); letter-spacing: -0.02em; }
+
+/* ------------------------------------------------------------------ Settings: background picker */
+.bg-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 92px)); gap: 10px; }
+.bg-pick button { display: grid; gap: 6px; justify-items: center; font-size: 13px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; }
+.bg-pick b { width: 100%; aspect-ratio: 1.15; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-hi); background: var(--bg); display: grid; place-items: center; transition: box-shadow var(--ms-change); }
+.bg-pick button[aria-pressed="true"] { color: var(--text); }
+.bg-pick button[aria-pressed="true"] b { box-shadow: 0 0 0 2px var(--text); }
+.bg-pick [data-v="dusk"] b { background: radial-gradient(70% 60% at 5% 0%, color-mix(in srgb, var(--heart) 55%, transparent), transparent), radial-gradient(70% 60% at 100% 100%, color-mix(in srgb, var(--hrv) 50%, transparent), transparent), var(--bg); }
+.bg-pick [data-v="lake"] b { background: linear-gradient(180deg, transparent 22%, color-mix(in srgb, var(--hrv) 40%, transparent) 42%, color-mix(in srgb, var(--posture-hi) 60%, transparent) 56%, color-mix(in srgb, var(--heart) 40%, transparent) 72%, color-mix(in srgb, var(--hrv) 22%, transparent) 92%), var(--bg); }
+.bg-pick [data-v="own"] b .ic { width: 20px; height: 20px; color: var(--muted); }
+.field > label { font-size: 14px; color: var(--muted); }
+.lv-hr-card.wait .bpm .unit, .lv-hr-card.wait .beat-heart { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+
+/* top bar: tighter, so the status chips stay on one line */
+@media (min-width: 641px) {
+  .topbar { gap: 14px; padding: 12px 20px; }
+  .nav a { padding: 6px 10px; }
+  .lang-switch { margin-left: 0; padding: 3px; border: 0; box-shadow: inset 0 0 0 1px var(--line); background: none; }
+  .lang-switch button { padding: 5px 8px; }
+  #status { flex-wrap: nowrap; gap: 6px; }
+  #status .pill { padding: 5px 10px; gap: 6px; }
+}
+/* medium windows: the status chips go on their own row, as on a phone, so the page never scrolls sideways */
+@media (min-width: 641px) and (max-width: 800px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar .spacer { display: none; }
+  #status { order: 3; width: 100%; }
+}
+
+/* Asento card: the figure stands on the tile; only a soft contact shadow under it */
+.fig-stage {
+  background: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent);
+}
+.fig-overlay .posture-name { font-size: var(--type-value); line-height: 1.1; letter-spacing: -0.02em; text-shadow: none; transition: opacity var(--ms-enter) var(--curve-out); }
+.fig-overlay .posture-name.wait { opacity: .45; }
+.posture-since { font-size: 13px; opacity: .85; margin-top: 2px; }
+.cal-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cal-row .hint { margin: 0; flex: 1 1 220px; }
+
+/* calibration wizard */
+.cb-intro { font-size: 15px; color: var(--muted); text-align: center; margin: 0 0 10px; }
+.cb-slot { min-height: 150px; margin: 8px 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.cb-slot .cb-run { min-height: 0; margin: 0; }
+.cb-slot .cb-actions { margin: 0; }
+.cb-slot .cb-run:empty, .cb-slot .cb-actions:empty { display: none; }
+.cb-ok:not(.big) { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.cb-num { font-size: 13px; font-weight: 500; color: var(--muted); }
+.ring .bar { stroke: var(--text); filter: none; }
+.ring-label b { font-size: 40px; font-weight: 500; }
+
+/* settings: groups, one-line status rows, collapsible details */
+.settings-page .st-group { font-size: 20px; font-weight: 500; margin: 28px 0 12px; letter-spacing: -0.01em; }
+.settings-page .st-group:first-child { margin-top: 8px; }
+.settings-page .card-title { font-size: 15px; }
+.settings-page .hint { font-size: 13px; color: var(--muted); }
+.st-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 6px; }
+.st-status { font-size: 15px; }
+.st-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 28px; }
+.st-foot { margin-top: 4px; }
+.st-trash { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+details.st-more { margin-top: 12px; }
+details.st-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; padding: 6px 0; }
+details.st-more > summary::-webkit-details-marker { display: none; }
+details.st-more > summary::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 240ms var(--curve-out, ease); }
+details.st-more[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+@media (prefers-reduced-motion: reduce) { details.st-more > summary::after { transition: none; } }
+
+/* recording page: results first, recording quality below, one status line while not analysed */
+.stats.results { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
+.stats.small { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.stats.small .tile .v { font-size: 24px; }
+.an-state { display: flex; align-items: center; gap: 14px; font-size: 15px; color: var(--muted); padding: 10px 16px; margin: 0 0 12px;
+  border-radius: 12px; background: var(--glass, rgba(var(--ink-rgb), .04)); border: 1px solid var(--line); }
+.an-state .progress { flex: 1; max-width: 320px; height: 3px; border-radius: 2px; background: rgba(var(--ink-rgb), .12); overflow: hidden; margin: 0; }
+.an-state .progress i { display: block; height: 100%; background: var(--text); transition: width 400ms linear; }
+.an-state.err { color: var(--poor); }
+.an-state.warn { color: var(--fair); }
+@media (max-width: 900px) { .stats.results { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stats.small { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.an-state[hidden] { display: none; }
+.rec-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -6px 0 14px; }
+.rec-actions #nv-del { margin-left: auto; }
+.st-cal { margin-top: 14px; }
+
+/* extra-beat stepper: one rounded group, the arrows are plain halves of it (no box of their own) */
+.detail .foot .ect-nav { border-radius: var(--radius-small); }
+.detail .foot .ect-nav .btn.sm { box-shadow: none; min-height: 0; background: none; }
+.detail .foot .ect-nav .btn.sm:active { transform: none; }
+
+/* colour dot in place of an icon (VES / SVES), same box as .ic */
+.ic-dot { display: inline-grid; place-items: center; }
+.ic-dot i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+/* narrow Live quick tiles: icon before the label */
+.g-tile .k, .g-tile .k-lbl { display: flex; align-items: center; gap: 6px; }
+.g-tile .k .ic { width: 15px; height: 15px; }
+
+/* ECG review stat tiles: icon before the label, label still ellipsised */
+.vw-stat > span { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.vw-stat > span em { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vw-stat > span .ic { width: 13px; height: 13px; }
+
+/* the VES reference note in a result tile links to the method page */
+.tile.stat .s a { color: inherit; text-decoration: underline; text-decoration-color: rgba(var(--fg-rgb), .45); text-underline-offset: 3px; }
+.tile.stat .s a:hover { text-decoration-color: currentColor; }
+
+/* Import: a zip, or a folder (one recording or several) */
+.import-btns { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+
+/* Symptom mark receipt: "✓ Merkitty · Peru" for --ms-undo, a bar along the bottom that runs out */
+.btn.sym-btn.receipt { position: relative; overflow: hidden; }
+.btn.sym-btn.receipt u { text-underline-offset: 3px; }
+.btn.sym-btn .undo-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: currentColor; opacity: .55;
+  transform-origin: left center; animation: sym-undo var(--ms-undo) linear forwards; }
+@keyframes sym-undo { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* a symptom mark is a magenta dot; the heart means heart rate only */
+.sym-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--sym); vertical-align: 1px; }
+
+/* green is for good signal only: a connected strap's dot in the top bar is the text colour */
+.pill.ok .dot { background: var(--text); box-shadow: none; }
+/* confirmations ("✓ Tallennettu", "✓ Mitattu") and status chips in the text colour, not green */
+.saved.ok, .cb-ok, .status-chip.ok { color: var(--text); }
+.status-chip.ok { border-color: var(--line-hi); }
+
+/* Strap card (README "Vyökortti"): name, state and a neutral lock tag on the top row, the action on the right */
+.belt-top { display: flex; align-items: flex-start; gap: 14px; }
+.belt-id { flex: 1; min-width: 0; }
+.belt-name { font-size: 18px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.belt-tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-hi); color: var(--muted); white-space: nowrap; }
+.belt-top .btn { flex: none; }
+.belt-list { display: grid; margin-top: 12px; }
+.belt-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.belt-row:first-child { border-top: 0; }
+.belt-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.belt-empty { margin: 14px 0 4px; text-align: center; color: var(--muted); }
+.belt-empty.searching { animation: belt-breathe 1.8s ease-in-out infinite; }
+@keyframes belt-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .belt-empty.searching { animation: none; } }
+.belt-note { margin-top: 12px; font-size: var(--type-caption); color: var(--muted); }
+
+/* switches as on the iPhone: on = text-coloured track with a panel-coloured knob (green is for good signal only) */
+.switch .slider { background: rgba(var(--fg-rgb), .16); border-color: transparent; transition: background var(--ms-change) ease-out; }
+.switch .slider::before { background: var(--text); box-shadow: none; transition: transform var(--ms-change) var(--curve-out), background var(--ms-change) ease-out; }
+.switch input:checked + .slider { background: var(--text); }
+.switch input:checked + .slider::before { background: var(--panel); }
+@media (prefers-reduced-motion: reduce) { .switch .slider, .switch .slider::before { transition: none; } }
+
+/* A value not there yet, three states (as on the iPhone): nothing going on = .wait, dimmed "–";
+   being collected = .pend, "–" breathes at full strength with the reason underneath; ready = shown,
+   rising from the dim over --ms-enter. The reason is in the tile's own text colour, not muted. */
+.pend-v, .tile.pend .v, .lv-hr-card.pend #lv-bpm { animation: breathe 1.8s ease-in-out infinite; }
+.why { font-size: 13px; font-weight: 400; letter-spacing: 0; color: color-mix(in srgb, currentColor 70%, transparent); }
+.tile.pend .s { font-size: 13px; color: inherit; opacity: .7; }
+.lv-hr-card .bpm .why { display: none; margin-left: 8px; align-self: center; }
+.lv-hr-card.pend .bpm .why { display: inline; }
+.lv-hr-card.pend .bpm .unit, .lv-hr-card.pend .beat-heart { display: none; }
+.posture-since { min-height: 1.4em; }
+@media (prefers-reduced-motion: reduce) { .pend-v, .tile.pend .v, .lv-hr-card.pend #lv-bpm { animation: none; } }
+
+/* analysis progress: the bar fills the status line, the percent after it; blue (heart) to violet
+   (variability) as the tiles, never green: the bar must not hint at a result. A faint sheen slides
+   across every 1.8 s to show it is not stuck. */
+.an-state .progress { flex: 1; max-width: none; height: 4px; border-radius: 2px; position: relative; }
+.an-state .progress i { border-radius: 2px; background: linear-gradient(90deg, var(--heart), var(--hrv)); position: relative; overflow: hidden; }
+.an-state .progress i::after { content: ""; position: absolute; inset: 0; width: 30%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .25), transparent);
+  animation: an-sheen 1.8s ease-in-out infinite; }
+@keyframes an-sheen { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.an-state .pct { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.5em; text-align: right; }
+@media (prefers-reduced-motion: reduce) { .an-state .progress i::after { display: none; } }
+
+/* hand marks in ECG review: set-aside detections dimmed, suggestions with a hollow dot.
+   Marking the centre-line beat lives in the ECG header (Noise / Certain as one segmented pair,
+   neutral: red is the VES colour); the suggestions row sits above the list. */
+.vw-item.aside { opacity: .55; }
+.vw-item.aside .vw-item-l { font-weight: 500; }
+.vw-item.sugg i { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.vw-mark { display: flex; align-items: center; gap: 6px; }
+.vw-mark[hidden], .vw-sugg[hidden] { display: none; }
+.vw-mark-l { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vw-mark .seg + .btn { margin-left: 4px; }
+.vw-sugg { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--muted); font-size: 13px; }
+.vw-sugg span { margin-right: auto; }
+/* filter chips on one line: scroll sideways with a faded edge, the list keeps its height */
+.vw-find-head { flex-wrap: nowrap; min-width: 0; }
+.vw-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+.vw-chips::-webkit-scrollbar { display: none; }
+.vw-chips .vw-chip { flex: none; }
+.vw-find-head .vw-jump { flex: none; }
+.vw-item.marked { opacity: .6; }
+.vw-item.marked i { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.vw-item.marked .vw-item-l { text-decoration: line-through; text-decoration-color: var(--muted); }
+/* icons in the recording header buttons: the same size as the PDF report's */
+#nv-run .ic, #nv-viewer .ic { width: 15px; height: 15px; }
+/* viewer: the centre time on the grid's top edge. Only the grid fades there (drawPaper); the trace
+   and the markers stay at full strength, so the pill carries its own background */
+.vw-centre-t { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); z-index: 1; pointer-events: none;
+  font: 600 12px var(--mono); padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line-hi);
+  background: var(--panel); color: var(--text); }
+
+/* beat shapes: one row under each figure; the ‹ › steppers sit on the figure's edges and the
+   position ("3/173") replaces the count once stepping, so the cards fit the findings card */
+.vw-tpl-card { gap: 4px; padding: 6px 8px 5px; }
+.vw-tpl-fig { position: relative; }
+.vw-tpl-card canvas { height: 72px; border-radius: 6px; }
+.vw-tpl-step { position: absolute; top: 50%; transform: translateY(-50%); width: 22px; height: 30px; border-radius: 6px;
+  border: 1px solid var(--line); background: rgba(var(--bg-rgb), .72); color: var(--text); font: 600 14px var(--font);
+  cursor: pointer; padding: 0; opacity: .75; }
+.vw-tpl-step:hover, .vw-tpl-step:focus-visible { opacity: 1; }
+.vw-tpl-step.prev { left: 3px; }
+.vw-tpl-step.next { right: 3px; }
+/* findings stepper: one plain pill, no glass squares behind ‹ ›, no triangle */
+.detail .foot .ect-nav .btn.sm { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ect-count i { display: none; }
+/* ECG header: every control the same height as a small button (34 px), segments included */
+.vw-ecg-head .btn.sm, .vw-ecg-head .seg { height: 34px; min-height: 34px; box-sizing: border-box; }
+.vw-ecg-head .seg button { height: 100%; }
+/* findings list: verdict column (hand mark / suggestion) and the strap's confirmation, right-aligned */
+.vw-item { grid-template-columns: 4.5ch 9ch 10px minmax(0, auto) minmax(0, 1fr) 64px 16px; }
+.vw-st { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+.vw-st.sure { color: var(--text); font-weight: 500; }
+.vw-st.sugg span { border: 1px dashed var(--line-hi); border-radius: 4px; padding: 0 5px; }
+.vw-belt { display: flex; justify-content: flex-end; color: var(--muted); }
+.vw-belt svg { width: 12px; height: 12px; }
+/* ECG header in a narrow window: controls keep their size and never wrap; the resolution note
+   gives way first (ellipsis), then the time range */
+.vw-ecg-head > *, .vw-mark > * { flex: none; white-space: nowrap; }
+.vw-ecg-head #nv-dmeta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.vw-ecg-head .vw-mark-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* recording page: the extra-beat stepper sits in the ECG card's header, so the controls below fit one row */
+.detail .card-head .ect-nav { height: 34px; padding: 0; gap: 0; overflow: hidden; border-radius: var(--radius-small); flex: none; }
+.detail .card-head .ect-nav .btn.sm { height: 100%; min-height: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+  min-width: 34px; padding: 0 10px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.detail .card-head .ect-nav .btn.sm:hover { background: rgba(var(--fg-rgb), .08); }
+.detail .card-head .ect-nav .btn.sm:active { transform: none; }
+.detail .card-head .ect-nav .btn.sm:focus-visible { outline: 2px solid var(--l1); outline-offset: -3px; border-radius: 8px; }
+.detail .card-head:has(.ect-nav:not([hidden])) { align-items: center; }
+/* settings: grouped rows in one column, like the iPhone app's settings and macOS System Settings */
+.settings-page { max-width: 880px; min-width: 0; }
+.settings-page .st-group { margin: 32px 0 12px; }
+.settings-page .st-group:first-child { margin-top: 8px; }
+.st-card { padding-top: 4px; padding-bottom: 4px; min-width: 0; }
+.st-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; padding: 14px 0; margin: 0; min-width: 0; }
+.st-l, .st-c, .st-row > * { min-width: 0; }
+.st-row + .st-row, .st-row + div > .st-row, div + .st-row { border-top: 1px solid var(--line); }
+.st-row.wide { display: block; }
+.st-row.wide > .st-n { margin-bottom: 10px; }
+.st-row.wide.sub { padding-top: 0; border-top: 0; }
+.st-n { display: block; font-size: 15px; color: var(--text); line-height: 20px; }
+.st-n a.info { display: inline-flex; margin-left: 6px; vertical-align: -2px; }
+.st-dev .st-n { display: flex; align-items: center; gap: 8px; }
+.st-n .muted { color: var(--muted); }
+.st-h { display: block; font-size: 13px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+.st-ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.st-n .belt-tag { flex: none; }
+.st-c { align-self: start; justify-self: end; display: flex; align-items: center; gap: 8px; margin-top: -7px; min-height: 34px; max-width: 100%; }
+.st-row.st-sw .st-c { margin-top: -3px; min-height: 26px; }
+.st-c .saved:empty { display: none; }
+.st-c .seg, .st-c input[type="time"], .st-c .btn.sm, .st-c select { height: 34px; min-height: 34px; box-sizing: border-box; }
+.st-c input[hidden] { display: none; }
+.seg button { white-space: nowrap; }
+.st-c select, .st-sel { font: inherit; font-size: 14px; color: var(--text); background-color: rgba(var(--fg-rgb), .06); border: 1px solid var(--line-hi);
+  border-radius: var(--radius-small); padding: 0 34px 0 12px; max-width: 100%; min-width: 0; appearance: none; -webkit-appearance: none; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center; background-size: 14px; }
+.st-sel:focus-visible { outline: 2px solid var(--l1); outline-offset: 2px; }
+.st-sel option { color: #111; }
+/* values on the right: muted, tabular, one line */
+.st-v { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; min-width: 0; }
+.st-v.mono, .st-path { font-size: 13px; }
+/* the folder path gives way to its name: it shortens with an ellipsis, the full path is in the tooltip */
+.st-row.st-pathrow { grid-template-columns: auto minmax(0, 1fr); }
+.st-row.st-pathrow .st-c { min-width: 0; }
+.st-row.st-pathrow .st-path { flex: 0 1 auto; }
+.st-row.st-pathrow .btn { flex: none; }
+.st-after { margin-top: 10px; }
+.st-row .st-more { margin: 0; }
+/* a row that opens (Roskakori): name and hint on the left, value and chevron on the right */
+.st-disclose { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; align-items: start; }
+.st-trash details.st-more > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 12px; align-items: start; padding: 0; }
+.st-trash details.st-more > summary .st-v { margin-left: 12px; line-height: 20px; }
+.st-trash details.st-more > summary::after { margin-top: 5px; } /* the same chevron as Vaihda vyö, on the name's line */
+.st-trash .st-l { display: block; }
+.st-trash table { margin-top: 12px; }
+.st-cal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 13px; }
+.st-cal > span { white-space: nowrap; }
+.st-cmd { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
+.st-cmd .cmd { flex: 1; min-width: 0; margin: 0; overflow-x: auto; white-space: pre; }
+.st-cmd .btn { flex: none; }
+.st-c .status-chip { white-space: nowrap; }
+.st-sm { display: none; }
+.bg-pick button { white-space: nowrap; }
+.st-trash-t { width: 100%; }
+@media (max-width: 640px) {
+  .st-row.stk { grid-template-columns: minmax(0, 1fr); }
+  .st-row.stk .st-c { justify-self: start; margin-top: 10px; }
+  .st-row.stk .st-c select { flex: 0 1 auto; }
+  .st-trash-t tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .st-trash-t tr:first-child { display: none; }
+  .st-trash-t td { padding: 0; border: 0; }
+  .st-trash-t td:last-child { grid-column: 1 / -1; text-align: left !important; }
+  .bg-pick { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) { .st-lg { display: none; } .st-sm { display: inline; } }
+
+/* calibration warning: the chip opens the reasons on hover, keyboard focus or tap */
+.st-cal { position: relative; }
+.st-warn .status-chip { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 12px; cursor: help; }
+.st-warn .status-chip svg { width: 14px; height: 14px; flex: none; }
+.st-tip {
+  display: none; position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 20;
+  flex-direction: column; gap: 6px; padding: 12px 14px; white-space: normal;
+  background: var(--tip-bg); border: 1px solid var(--line-hi); border-radius: var(--radius-small, 10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, calc(.5 * var(--shade))); font-size: 13px; line-height: 1.45; color: var(--text);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.st-tip b { font-weight: 600; }
+.st-tip span { color: var(--muted); }
+.st-warn:hover .st-tip, .st-warn:focus-within .st-tip { display: flex; }
+
+/* strap search off (Settings): a calm grey state, not a waiting one */
+.pill.off .dot { background: var(--faint); animation: none; box-shadow: none; }
+#lv-findon { display: block; margin: 14px auto 0; }
+.st-row.st-dis { opacity: .45; }
+.st-row.st-dis .st-c { pointer-events: none; }
+.monitor.search-off #lv-fs { visibility: hidden; }
+.lv-off { opacity: .45; }
+.roll-d { display: inline-block; }

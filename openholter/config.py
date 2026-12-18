@@ -89,12 +89,21 @@ class Config:
     # "plugged" the same but only while on the charger (a laptop on battery may sleep),
     # "recording" only during a session, "never" leaves sleep alone.
     prevent_sleep: str = "always"
+    # Look for the strap and connect to it. Off when recordings are made with the phone: the computer
+    # then only analyses and leaves the strap free for the phone.
+    find_strap: bool = True
     # Start a recording by itself when the strap is worn (steady skin contact). Off = only from the UI.
     auto_record: bool = True
     # When finished recordings are analysed: "HH:MM" once a day, "end" as soon as a recording ends,
     # "" only from the UI button.
     analysis_time: str = "12:00"
+    # Extra beats found in noisy ECG (jagged neighbouring beats, or a shape seen only once) are left
+    # out of the counts. Off = every detection counts, as before analysis v8.
+    noise_filter: bool = True
 
+    # The service (installed from the command line) is used with a browser on the local network, so it
+    # listens there by default; a password is recommended (`set-password`). The desktop app ignores
+    # this and is always this computer only.
     host: str = "0.0.0.0"
     port: int = 8765
     auth: AuthConfig = field(default_factory=AuthConfig)
@@ -137,9 +146,8 @@ def load_config() -> Config:
                 setattr(cfg, key, value)
     else:
         if is_desktop_app():
-            # A new desktop install: listen only on this computer (the settings can open it to the network),
-            # keep awake only on the charger, and analyse each recording as soon as it ends.
-            cfg.host = "127.0.0.1"
+            # A new desktop install: keep awake only on the charger, and analyse each recording as soon
+            # as it ends.
             cfg.prevent_sleep = "plugged"
             cfg.analysis_time = "end"
         cfg.save()

@@ -18,7 +18,7 @@ Each recording is a folder of its own. The folder name is the recording's id: th
   meta.json            recording details, rewritten whole after every change
   chunk-0000.rec.gz    raw data, one file per hour of recording
   chunk-0001.rec.gz
-  phone.jsonl          optional: the recorder's own event log
+  recorder.jsonl       optional: the recorder's own event log (phone.jsonl in older ones)
   cache/               data derived by OpenHolter, safe to delete
 ```
 
@@ -69,6 +69,7 @@ file every hour and add its name to the `chunks` list in `meta.json`.
   "device": {"name": "Polar H10 1234ABCD", "address": "…", "model": "…", "firmware": "…", "battery": 87,
              "features": ["ecg", "acc"]},
   "settings": {"ecg_sample_rate": 130, "acc_sample_rate": 50, "acc_range_g": 4, "acc_resolution": 16},
+  "recorder": {"kind": "desktop", "app_version": "0.8.0", "hardware": "arm64", "os": "macOS-15.6-arm64"},
   "connections": [
     {"conn": 0, "connected_at": "…", "connected_wall_ns": 0, "disconnected_at": "…",
      "disconnected_wall_ns": 0, "reason": "session closed"}
@@ -86,11 +87,12 @@ file every hour and add its name to the `chunks` list in `meta.json`.
 | `format` | format version, now `1` |
 | `state` | `recording` or `closed`. Only a closed recording can be imported. |
 | `started_*`, `ended_*` | start and end as ISO 8601 time and Unix nanoseconds. `ended_*` is `null` while recording. |
-| `end_reason` | free text, e.g. `manual stop` |
+| `end_reason` | free text. OpenHolter translates the known reasons (`manual stop`, `user`, `strap not seen for N min`, `no skin contact`, `write error`, `storage full`, `interrupted`) and shows others as they are. |
 | `manual_start` | whether recording was started by hand or automatically |
 | `device` | strap details, all fields optional |
 | `settings` | sample rates the measurements were started with. The analysis uses `ecg_sample_rate` and `acc_sample_rate`. |
 | `connections` | one row per Bluetooth connection. `conn` matches the records' `conn` field. For an open connection `disconnected_*` and `reason` are `null`. |
+| `recorder` | what made the recording. `kind` is `desktop` (OpenHolter on a computer), `ios` (the iPhone app) or `esp32` (a recorder of your own). `app_version`, `hardware` and `os` are free text. When the field is missing, OpenHolter infers the kind: a `phone` object means the iPhone, a `"recorder": "openholter-band…"` string the ESP32 recorder, and otherwise a computer. |
 | `events` | events. `kind: "symptom"` is a symptom mark, which may have a `note`. Other kinds (e.g. `resumed`) are informational. |
 | `chunks` | the chunk files in time order |
 
@@ -100,15 +102,18 @@ than leaving them out.
 A recorder may add fields of its own. OpenHolter ignores fields it does not know. A recording made with a phone,
 for example, may have a `phone` object with the recorder's statistics.
 
-## `phone.jsonl` (optional)
+## `recorder.jsonl` (optional)
 
 The recorder's own event log, one JSON object per line. Each line has at least `kind`, `t` (ISO 8601) and
 `wall_ns`. The analysis does not use this file. It is kept on import, so problems with the recorder can be looked
-into afterwards.
+into afterwards. In older phone recordings the same log is named `phone.jsonl`.
 
 ## Import
 
-OpenHolter imports a zip that contains exactly one recording folder (the Import recording button on the Recordings
-page, dropping the zip on the page, or `python -m openholter import file.zip`). Only `meta.json`, `phone.jsonl` and
-the chunk files are taken from the zip. The import is refused if the recording already exists, is still running
-(`state` is not `closed`) or a file in the `chunks` list is missing.
+OpenHolter imports a zip or a folder (the Import recording and Import folder buttons on the Recordings page, dropping
+anywhere in the app, or `python -m openholter import path`). The zip or folder may hold one recording folder, the same
+nested once more, or several recordings, such as a recorder's whole `sessions` folder. Every folder with a `meta.json`
+is one recording, and its id is read from `meta.json`. The folder's name does not matter, so a renamed folder ("… 2")
+works. Only `meta.json`, `recorder.jsonl`, `phone.jsonl` and the chunk files are taken. Recordings already imported
+are skipped. A recording is refused if it is still running (`state` is not `closed`) or a file in the `chunks` list is
+missing. One summary covers them all at the end.

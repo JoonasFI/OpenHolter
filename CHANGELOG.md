@@ -7,6 +7,37 @@ Recordings are always analysed from the raw data, so a new analysis version also
 
 Figures are sensitivity / precision. Weakened results are listed as carefully as improved ones. Full method and per-record tables: [docs/VALIDATION.en.md](docs/VALIDATION.en.md).
 
+## 0.8.0: Happy holidays! A new look, and a recorder of your own
+
+**Analysis version 8:** fewer false extra beats in a noisy ECG. VES and SVES counts can change. Old recordings are re-analysed automatically.
+
+**The round recorder (beta)**
+- The source code of a small, separate ECG recorder is now in [`device/`](device/README.md). It runs on the Waveshare ESP32-S3-Touch-AMOLED-1.75C, a ready-made board with a round touch screen, so you can record on the move without a computer nearby.
+- It shows the ECG and heart rate, marks symptoms and stores the recording in its own memory. Connected over USB it shows up as a disk, and the recording's folder can be dragged into OpenHolter.
+- You build and flash it yourself. The interface is in Finnish only for now. No battery life figure is given yet: experiences are welcome.
+
+**A new look**
+- A design system shared by every surface: the desktop app, the browser and the round recorder use the same colours, type, motion and words. [How it was made](docs/DESIGN.md).
+- The Live view, recordings, a recording's page, settings, posture calibration and the PDF report have been redrawn. Choose the theme (automatic, dark, light), the eye-saver mode, the tile style and the background in Settings.
+
+**Extra beats in a noisy ECG**
+- Two new checks leave out detections that are probably noise: noise around the neighbouring beats, and a shape seen only once. The strap's own RR intervals are used as a third check. The filter can be switched off in Settings.
+- **What gets better and what gets worse:** on MIT-BIH, VES 82.4 / 90.8 % → 80.6 / 92.1 %, so fewer false marks but about 2 percentage points of real VES beats are lost. SVES does not change (32.9 / 69.4 %). In heavy noise many marks are still false, and in muscle noise (6 dB) VES sensitivity fell by 11 points. There is no clean test for this version; INCART, SVDB and AFDB were not rerun. See [validation](docs/VALIDATION.en.md#analysis-version-8-latest-noise).
+- **Check the marks by hand:** in ECG review, mark a detection as certain or as noise, and the view moves to the next one. Similar shapes can be suggested as noise in one go. Counts and the PDF report follow your marks, and the report says whether it has been reviewed.
+- Extra beats per hour are counted over the time when the signal was clean enough to judge.
+
+**Importing recordings**
+- Import a recording as a ZIP file or a folder, one or several at a time: a button on the Recordings page, dragging onto the app, or `python -m openholter import`.
+- A recording tells what made it. A simulated recording is marked "Demo", and times recorded while a device's clock was not set are marked as an estimate.
+
+**Other changes**
+- **Posture works without calibration.** The strap sits the same way on everyone, so built-in axes are used until you calibrate. A strap worn upside down is recognised.
+- **Mark symptom** replaces "I felt an extra beat", and a mark can be undone for five seconds.
+- **Strap search can be switched off** in Settings, so the strap is free for another recorder.
+- The Mac app is always visible on this computer only. The background service warns in its log if it is on the local network without a password.
+
+**Coming:** an iPhone recorder that works together with OpenHolter on your computer.
+
 ## 0.7.0: Mac app, light theme, more accurate heart rate variability
 
 **Analysis version 7:** extra beat counts and classes do not change. Heart rate variability (RMSSD, SDNN) is computed in a new way, so its figures can change, especially in stretches with many extra beats. Old recordings are re-analysed automatically.

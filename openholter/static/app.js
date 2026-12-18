@@ -41,6 +41,134 @@ const Theme = {
   },
 };
 
+// Eye-friendly colours: warm, dimmed tones for long reading, in the whole app. Set in Settings and
+// from the button in ECG review; index.html applies it before the first paint.
+const Eyesaver = {
+  KEY: "openholter.eyesaver",
+  get() { try { return localStorage.getItem(this.KEY) === "1"; } catch { return false; } },
+  apply(on) {
+    const root = document.documentElement;
+    if (root.classList.contains("eyesaver") === on) return;
+    root.classList.toggle("eyesaver", on);
+    window.dispatchEvent(new Event("resize")); // canvases read their colours from CSS variables when drawn
+    if (typeof current !== "undefined" && current && current.onTheme) current.onTheme();
+  },
+  set(on) {
+    try { localStorage.setItem(this.KEY, on ? "1" : "0"); } catch { /* private mode: not remembered */ }
+    this.apply(on);
+  },
+  init() {
+    this.apply(this.get());
+    window.addEventListener("storage", (e) => { if (e.key === this.KEY) this.apply(this.get()); }); // changed in another tab
+  },
+};
+
+// Tile style ("frost", "full", "subtle") and background ("dusk", "lake", "flat", "own"), chosen in
+// Settings and kept per browser. index.html sets both on <html> before the first paint. The
+// background is drawn from the theme's own colours, so it is redrawn when the theme changes.
+const Look = {
+  TILES: ["frost", "full", "subtle"],
+  BGS: ["dusk", "lake", "flat", "own"],
+  OWN: "openholter.bg-own", // the user's photo, blurred and small; never leaves this browser
+  get(k) { return document.documentElement.dataset[k]; },
+  set(k, v) {
+    try { localStorage.setItem("openholter." + k, v); } catch { /* private mode: not remembered */ }
+    document.documentElement.dataset[k] = v; // the observer below redraws the background
+  },
+  own() { try { return localStorage.getItem(this.OWN) || ""; } catch { return ""; } },
+  // blur and shrink a photo before keeping it, so the background stays calm and small
+  setOwn(file) {
+    return new Promise((resolve) => {
+      const rd = new FileReader();
+      rd.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          const k = Math.min(1, 640 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+          cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+          const x = cv.getContext("2d"); x.filter = "blur(24px)";
+          x.drawImage(im, -40, -40, cv.width + 80, cv.height + 80);
+          try { localStorage.setItem(this.OWN, cv.toDataURL("image/jpeg", 0.85)); } catch { resolve(false); return; }
+          this.set("bg", "own"); this.scene(); resolve(true);
+        };
+        im.onerror = () => resolve(false);
+        im.src = rd.result;
+      };
+      rd.readAsDataURL(file);
+    });
+  },
+  svg(c, light, mode) {
+    const o = light ? 0.32 : 0.55, bg = c("bg");
+    const noise = '<filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .03 0"/></filter>';
+    let body;
+    if (mode === "lake") { // soft horizontal bands of colour, no horizon and no shapes
+      body = `<defs><filter id="g" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="40 70"/></filter>${noise}</defs><rect width="1000" height="1000" fill="${bg}"/><g filter="url(#g)">`;
+      for (const [y, h, k, a] of [[300, 220, "hrv", 0.42], [520, 90, "posture-hi", 0.75], [600, 70, "text", 0.07], [650, 200, "heart", 0.40], [840, 120, "hrv", 0.22]])
+        body += `<rect x="-200" y="${y}" width="1400" height="${h}" fill="${c(k)}" opacity="${(a * o / 0.55).toFixed(3)}"/>`;
+      body += "</g>";
+    } else { // dusk: two large fields of colour and a slanting light
+      body = `<defs><filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="160"/></filter><linearGradient id="l" x1="0" y1="1" x2="1" y2="0"><stop offset=".35" stop-color="${c("text")}" stop-opacity="0"/><stop offset=".5" stop-color="${c("text")}" stop-opacity="${light ? 0.10 : 0.05}"/><stop offset=".65" stop-color="${c("text")}" stop-opacity="0"/></linearGradient>${noise}</defs><rect width="1000" height="1000" fill="${bg}"/>`
+        + `<ellipse cx="80" cy="60" rx="620" ry="440" fill="${c("heart")}" opacity="${o}" filter="url(#g)"/><ellipse cx="980" cy="980" rx="640" ry="460" fill="${c("hrv")}" opacity="${o * 0.9}" filter="url(#g)"/><ellipse cx="960" cy="200" rx="300" ry="240" fill="${c("breath")}" opacity="${o * 0.45}" filter="url(#g)"/><rect width="1000" height="1000" fill="url(#l)"/>`;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">${body}<rect width="1000" height="1000" filter="url(#n)"/></svg>`;
+  },
+  scene() {
+    const root = document.documentElement, light = root.dataset.theme === "light", mode = root.dataset.bg;
+    const key = [mode, root.dataset.theme, root.className].join("|");
+    if (key === this.drawn) return;
+    this.drawn = key;
+    if (mode === "flat") { root.style.removeProperty("--scene"); return; }
+    const bg = css("--bg");
+    if (mode === "own") {
+      const img = this.own();
+      if (img) {
+        const veil = `color-mix(in srgb, ${bg} ${light ? 50 : 58}%, transparent)`;
+        root.style.setProperty("--scene", `linear-gradient(${veil}, ${veil}), url(${img})`);
+        return;
+      }
+    }
+    root.style.setProperty("--scene", `url("data:image/svg+xml,${encodeURIComponent(this.svg((k) => css("--" + k), light, mode))}")`);
+  },
+  init() {
+    const root = document.documentElement;
+    if (!this.TILES.includes(root.dataset.tiles)) root.dataset.tiles = "frost";
+    if (!this.BGS.includes(root.dataset.bg)) root.dataset.bg = "dusk";
+    this.scene();
+    new MutationObserver(() => this.scene()).observe(root, { attributes: true, attributeFilter: ["class", "data-theme", "data-bg"] });
+  },
+};
+
+// Lucide icons (ISC, see LICENSE-lucide.txt), as in design/icons
+const ICONS = {
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/>',
+  heart: '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/>',
+  hrv: '<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/>',
+  breath: '<path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/>',
+  posture: '<circle cx="12" cy="5" r="1"/><path d="m9 20 3-6 3 6"/><path d="m6 8 6 2 6-2"/><path d="M12 10v4"/>',
+  time: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  signal: '<path d="M2 20h.01"/><path d="M7 20v-4"/><path d="M12 20v-8"/><path d="M17 20V8"/><path d="M22 4v16"/>',
+  sym: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
+  download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+  pdf: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
+  heartPulse: '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/><path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
+  database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+  hash: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
+  record: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/>',
+  gap: '<path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/>',
+  layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
+  shuffle: '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-7.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>',
+  hourglass: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
+  // OpenHolter's own beat mark: drawn on a wider box, so its own viewBox and stroke
+  beat: { vb: "10 22 80 56", sw: 6, d: '<path d="M14 54h16.8l6-6 6 6h4.8l4.8-28 6 48 4.8-20h8.4l4.8-5 4.8 5H86"/>' },
+  trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+};
+// icon("heart"); icon("dot:--ves") is a colour dot in an icon-sized box (beat classes)
+const icon = (name) => {
+  if (name.startsWith("dot:")) return `<span class="ic ic-dot" aria-hidden="true"><i style="background:var(${name.slice(4)})"></i></span>`;
+  const g = ICONS[name] || "";
+  return typeof g === "string" ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${g}</svg>`
+    : `<svg class="ic" viewBox="${g.vb}" style="stroke-width:${g.sw}" aria-hidden="true">${g.d}</svg>`;
+};
+
 // A short beep for each R peak on the Live ECG, as it is drawn. Off by default, remembered per
 // browser. Browsers allow sound only after a tap or click on the page, so a page reloaded with
 // the beep on stays silent until the first one.
@@ -115,7 +243,7 @@ const fmt = {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
     return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
   },
-  pct(x, d = 0) { return x == null ? "–" : `${(x * 100).toFixed(d)}`; },
+  pct(x, d = 0) { return x == null ? "–" : dec(x * 100, d); },
   int(x) { return x == null ? "–" : Math.round(x).toLocaleString(LOCALE); },
   // "23.19 – 06.55", with weekdays when the recording crosses midnight: "ke 23.19 – to 06.55"
   range(t0, t1, open = false) {
@@ -145,8 +273,19 @@ const QUALITY = {
 
 const STATE_TEXT = {
   starting: t("Käynnistyy"), scanning: t("Etsitään vyötä"), connecting: t("Yhdistetään"),
-  streaming: t("Yhdistetty"), error: t("Virhe"),
+  streaming: t("Yhdistetty"), error: t("Virhe"), off: t("Vyön haku pois"),
 };
+
+// Strap search on or off (Settings and the Live view's button). Off ends a running recording, so ask first.
+async function setFindStrap(on) {
+  if (!on && Live.status && Live.status.recording) {
+    const ok = await confirmDialog({ title: t("Lopetetaanko tallennus?"), body: t("Kun vyön haku on pois päältä, kone päästää vyön irti ja tallennus päättyy."),
+      confirm: t("Lopeta tallennus"), danger: true });
+    if (!ok) return false;
+  }
+  const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ find_strap: on }) });
+  return r.ok;
+}
 
 // ------------------------------------------------------------------ live connection (global)
 
@@ -190,7 +329,10 @@ const Live = {
       if (m.contact === false) { r.ecg = []; r.rr = []; } else r.rr.push(...(m.rr || []));
       const cut = Date.now() / 1000 - 95; while (r.rr.length && r.rr[0][0] < cut) r.rr.shift();
     } else if (m.type === "acc") { r.acc = m.g; r.posture = m.posture; r.angles = m.angles; }
-    else if (m.type === "status" && m.state !== "streaming") { r.ecg = []; r.quality = "none"; }
+    else if (m.type === "status" && m.state !== "streaming") {
+      r.ecg = []; r.quality = "none";
+      if (m.state === "off") Object.assign(r, { rr: [], acc: null, posture: null, angles: null, hr: null }); // nothing stale on return
+    }
   },
   snapshot() { return { type: "backlog", ...this.recent, ecg: this.recent.ecg.slice(), rr: this.recent.rr.slice() }; },
 };
@@ -213,14 +355,15 @@ function explainError(detail) {
 function renderStatus(s) {
   const el = $("#status");
   if (!s) { el.innerHTML = `<span class="pill err"><span class="dot"></span>${t("Ei yhteyttä palvelimeen")}</span>`; return; }
-  const cls = s.state === "streaming" ? "ok" : s.state === "error" ? "err" : "wait";
+  const cls = s.state === "streaming" ? "ok" : s.state === "error" ? "err" : s.state === "off" ? "off" : "wait";
   const parts = [];
   if (s.simulated) parts.push(`<span class="pill sim">${t("Simulaattori")}</span>`);
   if (s.recording) {
     const el = (Date.now() - s.session_started_wall_ns / 1e6) / 1000;
     parts.push(`<span class="pill rec"><span class="dot"></span>${t("Tallentaa")} <span class="num" data-rec-clock>${fmt.hms(el)}</span></span>`);
   }
-  const bat = s.device && s.device.battery != null && s.state === "streaming"
+  // the battery only when it needs attention (under 20 %); Settings shows it always
+  const bat = s.device && s.device.battery != null && s.device.battery < 20 && s.state === "streaming"
     ? `<span class="battery">${batteryIcon(s.device.battery)}<span class="num">${s.device.battery} %</span></span>` : "";
   const name = s.state === "streaming" && s.device && s.device.name ? s.device.name.replace("Polar ", "")
     : s.state === "error" ? explainError(s.detail) : (STATE_TEXT[s.state] || s.state);
@@ -254,6 +397,19 @@ function drawPaper(ctx, w, h, pxPerSec, pxPerMv, x0 = 0, y0 = h / 2) {
     for (let y = y0 % step; y <= h; y += step) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(w, Math.round(y) + 0.5); }
     ctx.stroke();
   }
+  // the grid fades in over the top and bottom 32 px instead of starting at a hard edge. Only the grid:
+  // it is drawn first on a cleared canvas, so erasing here touches nothing else, and the trace
+  // (drawn after) keeps the tips of tall R waves at full strength.
+  const f = Math.min(32, h / 4);
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+  for (const [a, b] of [[0, f], [h, h - f]]) {
+    const g = ctx.createLinearGradient(0, a, 0, b);
+    g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, Math.min(a, b), w, f);
+  }
+  ctx.restore();
 }
 
 // zero-phase first-order high-pass to remove baseline wander for display
@@ -282,7 +438,13 @@ class Sweep {
     this.buf = new Float32Array(this.n).fill(NaN);
     this.pos = 0; this.queue = []; this.acc = 0; this.last = null;
     this.base = null; this.amp = 400; this.sinceBeat = 1e9; this.prev = 0;
+    this.written = 0; // samples written since the reset; buffer index = written % n
+    this.marks = []; // symptom marks: { w: sample count at the press, at: performance.now() }
   }
+  // a symptom mark at the pen, shown at once; returns it so a failed save can take it away
+  mark() { const m = { w: this.written - 1, at: performance.now() }; if (this.written) this.marks.push(m); return m; }
+  // taken back (undo, or the save failed): fades out over 240 ms, at once with reduced motion
+  unmark(m) { m.gone = performance.now(); }
   setFs(fs) { if (Math.abs(fs - this.fs) > 0.5) { this.fs = fs; this.reset(); } else this.fs = fs; }
   push(vals) { for (const v of vals) this.queue.push(v); }
   backlog(vals) { this.reset(); for (const v of vals) this._write(v, false); }
@@ -293,6 +455,7 @@ class Sweep {
     const y = x - this.base;
     this.buf[this.pos] = y;
     this.pos = (this.pos + 1) % this.n;
+    this.written++;
     const slope = y - this.prev; this.prev = y;
     this.amp = Math.max(this.amp * 0.9993, Math.abs(y));
     this.sinceBeat++;
@@ -322,25 +485,53 @@ class Sweep {
     const pxPerMv = Math.min(h / 3.2, pxPerSec * 0.4 * 2.5);
     const mid = h * 0.56;
     drawPaper(ctx, w, h, pxPerSec, pxPerMv, 0, mid);
-    const gap = Math.round(this.fs * 0.25);
+    // The sweep: a short blank gap (3.5 % of the width) right after the pen, then the old trace
+    // fades in from nothing over 22 % of the width, so the new sweep never seems to draw over it.
+    const n = this.n, gap = Math.round(n * 0.035), fade = Math.round(n * 0.22);
+    const shown = (age) => { const d = n - age; return d <= gap ? 0 : d >= fade ? 1 : (d - gap) / (fade - gap); };
     const color = css("--ecg-trace"), glow = css("--trace-glow") !== "0";
+    const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const now = performance.now(), fs = this.fs, pen = this.written - 1;
+    const X = (sample) => ((((sample % n) + n) % n) / n) * w;
+    // symptom marks: the band one second back lies under the trace, the line and dot on top
+    this.marks = this.marks.filter((m) => pen - m.w < n - gap && !(m.gone && (calm || now - m.gone >= 240)));
+    const out = (m) => (m.gone ? 1 - (now - m.gone) / 240 : 1);
+    const sym = css("--sym");
+    if (this.symKey !== sym) { // "r,g,b" of the symptom colour, for the band's gradient (worked out once per theme)
+      const c = document.createElement("canvas").getContext("2d"); c.fillStyle = sym; const v = c.fillStyle;
+      this.symKey = sym; this.symRgb = v.startsWith("#") ? [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).join(",") : "240,106,208";
+    }
+    const symRgb = this.symRgb;
+    for (const m of this.marks) {
+      const k = calm ? 1 : 1 - Math.pow(1 - Math.min(1, (now - m.at) / 420), 3);
+      const a = (calm ? 1 : Math.min(1, (now - m.at) / 240)) * out(m);
+      const start = Math.max(m.w - fs * k, pen - n + gap + 1); // only trace older than the mark that is still on screen
+      if (start >= m.w) continue;
+      const xm = X(m.w), unwrap = (sample) => xm - ((m.w - sample) / n) * w;
+      ctx.globalAlpha = shown(pen - m.w); // the band fades in with the trace ahead of the pen, not as a bright patch
+      for (const o of [0, w]) {
+        const l = Math.max(unwrap(start) + o, 0), r = Math.min(xm + o, w);
+        if (r <= l) continue;
+        const g = ctx.createLinearGradient(unwrap(m.w - fs) + o, 0, xm + o, 0);
+        g.addColorStop(0, `rgba(${symRgb},0)`); g.addColorStop(1, `rgba(${symRgb},${0.3 * a})`);
+        ctx.fillStyle = g; ctx.fillRect(l, 0, r - l, h);
+      }
+    }
+    ctx.globalAlpha = 1;
     ctx.lineJoin = "round"; ctx.lineCap = "round";
-    // Phosphor look: the freshly written trace is bright and glows, older trace fades
-    // towards the eraser. Drawn newest→oldest in chunks, each with its own alpha.
-    const chunks = 36, per = Math.ceil(this.n / chunks);
+    const chunks = 90, per = Math.ceil(n / chunks);
     const at = (a) => {
-      const i = (this.pos - 1 - a + this.n) % this.n;
+      const i = (this.pos - 1 - a + n) % n;
       const v = this.buf[i];
-      return Number.isNaN(v) ? null : [(i / this.n) * w, mid - (v / 1000) * pxPerMv, i];
+      return Number.isNaN(v) ? null : [(i / n) * w, mid - (v / 1000) * pxPerMv, i];
     };
-    for (const pass of glow ? [0, 1] : [1]) { // no halo on light ECG paper
+    for (const pass of glow ? [0, 1] : [1]) { // no halo on the light theme
       ctx.strokeStyle = color;
       ctx.lineWidth = pass ? 1.8 : 6;
       for (let c = 0; c < chunks; c++) {
-        const a0 = c * per, a1 = Math.min(this.n - gap, (c + 1) * per + 1);
+        const a0 = c * per, a1 = Math.min(n - gap, (c + 1) * per + 1);
         if (a0 >= a1) break;
-        const age = (c + 0.5) / chunks; // 0 = newest
-        ctx.globalAlpha = pass ? 1 - 0.72 * Math.pow(age, 0.85) : 0.24 * Math.pow(1 - age, 3);
+        ctx.globalAlpha = shown((a0 + a1) / 2) * (pass ? 1 : 0.13);
         if (ctx.globalAlpha < 0.01) continue;
         ctx.beginPath();
         let prev = null;
@@ -354,6 +545,13 @@ class Sweep {
         ctx.stroke();
       }
     }
+    for (const m of this.marks) {
+      ctx.globalAlpha = (calm ? 1 : Math.min(1, (now - m.at) / 240)) * shown(pen - m.w) * out(m);
+      const x = X(m.w);
+      ctx.strokeStyle = sym; ctx.fillStyle = sym; ctx.lineWidth = 2; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(x, 10); ctx.lineTo(x, h); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, 8, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.globalAlpha = 1;
     // pen head
     const hi = (this.pos - 1 + this.n) % this.n;
@@ -361,13 +559,14 @@ class Sweep {
       const x = (hi / this.n) * w, y = mid - (this.buf[hi] / 1000) * pxPerMv;
       if (glow) {
         const g = ctx.createRadialGradient(x, y, 0, x, y, 14);
-        g.addColorStop(0, tint("--pen-rgb", ".95")); g.addColorStop(0.25, color); g.addColorStop(1, tint("--ecg-rgb", "0"));
+        g.addColorStop(0, tint("--pen-rgb", ".95")); g.addColorStop(0.25, color); g.addColorStop(1, tint("--ink-rgb", "0"));
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
-      } else { // light paper: a small red pen tip instead of a glowing one
-        ctx.fillStyle = css("--ecg"); ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      } else { // light theme: a small dark pen tip instead of a glowing one
+        ctx.fillStyle = css("--ecg-trace"); ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
       }
     }
-    // scale bar: 1 mV / 0.2 s
+    // scale bar: 1 mV / 0.2 s (none while strap search is off: there is no signal to measure)
+    if (this.noScale) return;
     ctx.strokeStyle = tint("--ink-rgb", ".55"); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(14, mid + pxPerMv * 0.5); ctx.lineTo(14, mid - pxPerMv * 0.5); ctx.stroke();
     ctx.fillStyle = tint("--ink-rgb", ".55"); ctx.font = "11px " + css("--mono");
@@ -410,7 +609,7 @@ class Tacho {
       const win = this.beats.slice(Math.max(0, i - 6), i).map((x) => x[1]).sort((a, b) => a - b);
       const med = win.length ? win[Math.floor(win.length / 2)] : b[1];
       const early = b[1] < med * 0.8, late = b[1] > med * 1.2;
-      ctx.fillStyle = early ? css("--ecg") : late ? css("--fair") : css("--hr");
+      ctx.fillStyle = early ? css("--text") : late ? css("--fair") : css("--hr"); // early: not yet classed, so neither VES red nor SVES yellow
       ctx.beginPath(); ctx.arc(X(b[0]), Y(b[1]), early || late ? 3.6 : 2.4, 0, Math.PI * 2); ctx.fill();
     });
   }
@@ -427,8 +626,8 @@ function orientationSvg(g) {
     <circle cx="50" cy="50" r="44" fill="url(#og)" style="stroke: rgba(var(--line-rgb), .25)"/>
     <ellipse cx="50" cy="50" rx="44" ry="13" fill="none" style="stroke: rgba(var(--line-rgb), .12)"/>
     <ellipse cx="50" cy="50" rx="13" ry="44" fill="none" style="stroke: rgba(var(--line-rgb), .12)"/>
-    <line x1="50" y1="50" x2="${px}" y2="${py}" style="stroke: var(--p-a)" stroke-width="2" stroke-linecap="round" opacity="${front ? 1 : 0.45}"/>
-    <circle cx="${px}" cy="${py}" r="${front ? 6 : 4.5}" style="fill: ${front ? "var(--p-a)" : "none"}; stroke: var(--p-a)" stroke-width="2"/>
+    <line x1="50" y1="50" x2="${px}" y2="${py}" style="stroke: var(--posture)" stroke-width="2" stroke-linecap="round" opacity="${front ? 1 : 0.45}"/>
+    <circle cx="${px}" cy="${py}" r="${front ? 6 : 4.5}" style="fill: ${front ? "var(--posture)" : "none"}; stroke: var(--posture)" stroke-width="2"/>
     <circle cx="50" cy="50" r="2.5" style="fill: rgba(var(--ink-rgb), .7)"/>
   </svg>`;
 }
@@ -439,62 +638,62 @@ const LivePage = {
       <div class="page-head fade-in">
         <div><h1>Live</h1><div class="sub">${t("Tarkista ennen tallennusta, että signaali näyttää puhtaalta.")}</div></div>
         <span class="spacer"></span>
-        <button class="btn primary sym-btn" id="lv-sym" hidden><svg viewBox="0 0 32 32" width="18" height="18"><path fill="currentColor" d="M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z"/></svg>${t("Tunsin lisälyönnin")}</button>
+        <button class="btn primary sym-btn" id="lv-sym" hidden>${icon("sym")}${t("Merkitse oire")}</button>
       </div>
       <div class="glance fade-in" id="lv-glance">
-        <div class="g-sig"><span class="g-chip" id="gl-q"><i></i>${t("Kontakti")} <b class="v">–</b></span><span class="g-chip" id="gl-bt"><i></i>Bluetooth <b class="v">–</b></span></div>
-        <div class="g-tile" id="gl-rec"><div class="k">${t("Tallennus")}</div><div class="g-rec-row"><div class="v">–</div><span class="spacer"></span><button class="btn sm" id="gl-stop" hidden>■ ${t("Lopeta")}</button></div></div>
+        <div class="g-sig"><span class="g-chip" id="gl-q"><i></i>${t("Kontakti")} <b class="v">–</b></span><span class="g-chip" id="gl-bt"><i></i>${t("Yhteys")} <b class="v">–</b></span></div>
+        <div class="g-tile" id="gl-rec"><div class="k">${icon("record")}${t("Tallennus")}</div><div class="g-rec-row"><div class="v">–</div><span class="spacer"></span><button class="btn sm" id="gl-stop" hidden>■ ${t("Lopeta")}</button></div></div>
         <button class="btn primary big-sym" id="gl-start" hidden>● ${t("Aloita tallennus")}</button>
-        <button class="btn primary sym-btn big-sym" id="gl-sym" hidden><svg viewBox="0 0 32 32" width="18" height="18"><path fill="currentColor" d="M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z"/></svg>${t("Tunsin lisälyönnin")}</button>
-        <div class="g-tile g-hr"><div class="k g-k-row">${t("Syke")}<button class="beep-btn" data-beep aria-pressed="${Beep.on()}" title="${t("Piippaus jokaisesta lyönnistä")}" aria-label="${t("Piippaus jokaisesta lyönnistä")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div>
+        <button class="btn primary sym-btn big-sym" id="gl-sym" hidden>${icon("sym")}${t("Merkitse oire")}</button>
+        <div class="g-tile g-hr"><div class="k g-k-row"><span class="k-lbl">${icon("heart")}${t("Syke")}</span><button class="beep-btn" data-beep aria-pressed="${Beep.on()}" title="${t("Piippaus jokaisesta lyönnistä")}" aria-label="${t("Piippaus jokaisesta lyönnistä")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div>
           <div class="g-hr-row"><div class="v"><span class="num" id="gl-bpm">–</span> <small>bpm</small></div>
             <div class="g-sub"><div>RR <b class="num" id="gl-rr">–</b></div><div>${t("Vaihtelu 60 s")} <b class="num" id="gl-rmssd">–</b></div></div></div></div>
-        <div class="g-tile g-pos"><div class="k">${t("Asento")}</div><div class="v" id="gl-pos">–</div></div>
+        <div class="g-tile g-pos"><div class="k">${icon("posture")}${t("Asento")}</div><div class="v" id="gl-pos">–</div></div>
       </div>
       <section class="card monitor fade-in">
         <div class="card-head">
-          <span class="card-title">${t("EKG · viimeiset 10 s")}</span>
+          <span class="card-title">${icon("beat")}${t("EKG · viimeiset 10 s")}</span>
           <span class="meta" id="lv-fs">${fsMeta(130)}</span>
         </div>
         <canvas id="lv-ecg"></canvas>
         <div class="monitor-empty" id="lv-empty"><div><div class="big">${t("Odotetaan signaalia")}</div><div id="lv-empty-sub">${t("Pue vyö ja kostuta elektrodit. Yhteys muodostuu automaattisesti.")}</div></div></div>
       </section>
       <div class="grid cols-3 fade-in" style="margin-top:18px">
-        <section class="card lv-hr-card">
-          <div class="card-head"><span class="card-title">${t("Syke")}</span><span class="spacer"></span><button class="beep-btn" data-beep aria-pressed="${Beep.on()}" title="${t("Piippaus jokaisesta lyönnistä")}" aria-label="${t("Piippaus jokaisesta lyönnistä")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div>
-          <div class="bpm"><span class="value num" id="lv-bpm">–</span><span class="unit">bpm</span>
-            <svg class="heart" id="lv-heart" viewBox="0 0 32 32"><path fill="currentColor" d="M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z"/></svg>
+        <section class="tile heart lv-hr-card">
+          <div class="card-head"><span class="card-title">${icon("heart")}${t("Syke")}</span><span class="spacer"></span><button class="beep-btn" data-beep aria-pressed="${Beep.on()}" title="${t("Piippaus jokaisesta lyönnistä")}" aria-label="${t("Piippaus jokaisesta lyönnistä")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div>
+          <div class="bpm"><span class="value num" id="lv-bpm">–</span><span class="unit">bpm</span><span class="why">${t("kerätään")}</span>
+            <svg class="beat-heart" id="lv-heart" viewBox="0 0 32 32"><path fill="currentColor" d="M16 28s-11-6.6-11-15A6 6 0 0 1 16 9a6 6 0 0 1 11 4c0 8.4-11 15-11 15z"/></svg>
           </div>
           <div class="substats"><div>RR<b class="num" id="lv-rr">–</b></div><div>${t("Vaihtelu 60 s")}<b class="num" id="lv-rmssd">–</b></div></div>
         </section>
         <section class="card lv-sig-card">
-          <div class="card-head"><span class="card-title">${t("Signaali")}</span>${infoLink("signaali")}</div>
+          <div class="card-head"><span class="card-title">${icon("signal")}${t("Signaali")}</span>${infoLink("signaali")}</div>
           <div class="sig-row"><span class="sig-k">${t("Elektrodikontakti")}</span>
             <div class="quality q-none" id="lv-q"><div class="bars"><i></i><i></i><i></i><i></i></div><div class="label">–</div></div></div>
           <div class="hint" id="lv-q-hint">&nbsp;</div>
-          <div class="sig-row" style="margin-top:12px"><span class="sig-k">Bluetooth</span>
+          <div class="sig-row" style="margin-top:12px"><span class="sig-k">${t("Yhteys")}</span>
             <div class="quality q-none" id="lv-bt"><div class="bars"><i></i><i></i><i></i><i></i></div><div class="label">–</div></div></div>
           <div class="hint" id="lv-bt-hint">&nbsp;</div>
         </section>
         <section class="card lv-rec-card">
-          <div class="card-head"><span class="card-title">${t("Tallennus")}</span></div>
+          <div class="card-head"><span class="card-title">${icon("record")}${t("Tallennus")}</span></div>
           <div id="lv-rec"></div>
         </section>
       </div>
       <div class="grid live-two fade-in" style="margin-top:18px">
       <section class="card tacho">
-        <div class="card-head"><span class="card-title">${t("RR-välit · 90 s")}</span>
-          <span class="meta"><span style="color:var(--ecg)">●</span> ${t("etuajassa")} &nbsp; <span style="color:var(--fair)">●</span> ${t("tauko")}</span></div>
+        <div class="card-head"><span class="card-title">${icon("hrv")}${t("RR-välit · 90 s")}</span>
+          <span class="meta"><span style="color:var(--text)">●</span> ${t("etuajassa")} &nbsp; <span style="color:var(--fair)">●</span> ${t("tauko")}</span></div>
         <canvas id="lv-tacho"></canvas>
         <div class="hint" style="margin-top:8px">${t("Lisälyönti näkyy tyypillisesti lyhyenä RR-välinä, jota seuraa pitkä kompensatorinen tauko.")}</div>
       </section>
-      <section class="card posture-card">
-        <div class="card-head"><span class="card-title">${t("Asento")}</span>${infoLink("asento")}<span class="meta" id="lv-calmeta">${t("kalibroimaton")}</span></div>
+      <section class="tile posture posture-card">
+        <div class="card-head"><span class="card-title">${icon("posture")}${t("Asento")}</span>${infoLink("asento")}<span class="meta" id="lv-calmeta">${t("vakioakselit")}</span></div>
         <div class="fig-stage" id="lv-fig"><div class="fig-fallback" id="lv-orient">${orientationSvg(null)}</div>
-          <div class="fig-overlay"><div class="posture-name" id="lv-pos">–</div><div class="vals num" id="lv-g"></div></div>
+          <div class="fig-overlay"><div class="posture-name wait" id="lv-pos">–</div><div class="posture-since" id="lv-since"></div></div>
           <div class="fig-hint" id="lv-fighint"></div></div>
-        <div class="hint" id="lv-calhint" hidden>${t("Ilman kalibrointia asennot näkyvät ryhminä A–D. Kalibrointi vie noin minuutin.")}</div>
-        <button class="btn sm" id="lv-cal">${t("Kalibroi asento")}</button>
+        <div class="cal-row"><button class="btn sm" id="lv-cal">${t("Kalibroi asento")}</button>
+          <span class="hint" id="lv-calhint" hidden>${t("Asento lasketaan vakioakseleilla. Kalibrointi tarkentaa sitä, jos vyö istuu kallellaan. Vie noin minuutin.")}</span></div>
       </section>
       </div>`;
     Figure3D.create($("#lv-fig")).then((fig) => {
@@ -506,7 +705,13 @@ const LivePage = {
       this.renderAcc(r.acc, r.posture, r.angles);
     });
     $("#lv-cal").onclick = () => Calib.open();
-    for (const id of ["#lv-sym", "#gl-sym"]) $(id).onclick = (e) => markSymptom(e.currentTarget);
+    this.symUndo = null;
+    for (const id of ["#lv-sym", "#gl-sym"]) $(id).onclick = async (e) => {
+      if (this.symUndo) return this.symUndo(); // the button is the receipt: a press now takes the mark back
+      const m = this.sweep.mark(); // on the ECG at once, not after the server answers
+      const saved = await markSymptom(e.currentTarget).catch(() => null);
+      if (saved) this.symReceipt(saved, m); else this.sweep.unmark(m);
+    };
     $("#gl-start").onclick = () => api("/api/recording/start", { method: "POST" });
     $("#gl-stop").onclick = () => stopRecording();
     const heart = $("#lv-heart");
@@ -524,7 +729,7 @@ const LivePage = {
     this.onMsg(Live.snapshot());
     const loop = (t) => { this.sweep.frame(t); $("#lv-empty").classList.toggle("hidden", this.sweep.hasData() && !this.noContact); this.raf = requestAnimationFrame(loop); };
     this.raf = requestAnimationFrame(loop);
-    this.tachoTimer = setInterval(() => { this.tacho.trim(); this.tacho.draw(); }, 1000);
+    this.tachoTimer = setInterval(() => { this.tacho.trim(); this.tacho.draw(); this.renderSince(); }, 1000);
     this.tacho.draw();
   },
   unmount() {
@@ -547,28 +752,55 @@ const LivePage = {
       if (m.acc) this.renderAcc(m.acc, m.posture, m.angles);
       this.renderRmssd();
     } else if (m.type === "hr") {
+      this.streaming = true;
       if ((m.contact === false) !== !!this.noContact) this.setContact(m.contact === false ? false : true);
       this.renderHr(m.bpm, m.rr);
       this.tacho.add(m.rr || []); this.tacho.draw(); this.renderRmssd();
     } else if (m.type === "acc") {
       this.renderAcc(m.g, m.posture, m.angles);
     } else if (m.type === "status") {
+      this.streaming = m.state === "streaming";
       this.renderRec(m);
       this.renderLink(m.link || { level: "none" });
-      this.renderCalibration(m.calibration_id);
-      if (m.state !== "streaming") { this.renderQuality("none"); $("#lv-bpm").textContent = "–"; $("#gl-bpm").textContent = "–"; }
+      this.renderCalibration(m.calibration_id, m.upside_down);
+      if (m.state !== "streaming") { this.renderQuality("none"); $("#lv-bpm").textContent = "–"; $("#gl-bpm").textContent = "–"; this.markWaiting(); }
       this.setContact(m.state === "streaming" ? m.contact : null);
       if (!this.noContact) $("#lv-empty-sub").textContent = m.state === "streaming" ? t("Signaali tulossa…")
         : m.state === "error" ? `${explainError(m.detail)}. ${t("macOS: Järjestelmäasetukset → Tietosuoja ja turvallisuus → Bluetooth (Python.app, tarkka polku: openholter doctor). Windows/Linux: tarkista, että Bluetooth on päällä.")}`
         : t("Pue vyö ja kostuta elektrodit. Yhteys muodostuu automaattisesti.");
+      this.setSearchOff(m.state === "off");
+      this.markWaiting(); this.renderRmssd();
     }
   },
-  renderCalibration(id) {
-    // uncalibrated is not an error (postures show as groups A–D), so a yellow note and a clear action, not red
+  // After a mark the buttons are its receipt for --ms-undo (5 s): "✓ Merkitty · Peru" over a bar
+  // that runs out. A press then deletes the mark and fades its line from the ECG.
+  symReceipt(saved, m) {
+    const btns = ["#lv-sym", "#gl-sym"].map((id) => $(id)).filter(Boolean);
+    const was = btns.map((b) => b.innerHTML);
+    const ms = parseFloat(css("--ms-undo")) || 5000;
+    let timer = 0;
+    const end = () => {
+      clearTimeout(timer); this.symUndo = null;
+      btns.forEach((b, i) => { b.classList.remove("receipt"); b.innerHTML = was[i]; b.removeAttribute("aria-label"); });
+    };
+    btns.forEach((b) => {
+      b.classList.add("receipt");
+      b.setAttribute("aria-label", t("Merkitty. Peru merkintä"));
+      b.innerHTML = `<span>${t("✓ Merkitty · <u>Peru</u>")}</span><i class="undo-bar" style="animation-duration:${ms}ms"></i>`;
+    });
+    timer = setTimeout(end, ms);
+    this.symUndo = async () => {
+      end();
+      this.sweep.unmark(m);
+      const r = await fetch(`/api/sessions/${encodeURIComponent(saved.session_id)}/events/${encodeURIComponent(saved.event.id)}`, { method: "DELETE" }).catch(() => null);
+      if (!r || !r.ok) toast(esc(t("Merkinnän peruminen epäonnistui")));
+    };
+  },
+
+  renderCalibration(id, upsideDown) {
+    // without a calibration the built-in axes are used: named postures already, calibration only refines
     const meta = $("#lv-calmeta");
-    meta.textContent = id ? t("kalibroitu {0}", calLabel(id)) : t("kalibroimaton");
-    meta.classList.toggle("status-chip", !id); meta.classList.toggle("warn", !id);
-    $("#lv-cal").classList.toggle("primary", !id);
+    meta.textContent = id ? t("kalibroitu {0}", calLabel(id)) : upsideDown ? t("vakioakselit, vyö ylösalaisin") : t("vakioakselit");
     $("#lv-calhint").hidden = !!id;
   },
   renderHr(bpm, rr) {
@@ -576,15 +808,35 @@ const LivePage = {
     $("#lv-bpm").textContent = bpm || "–";
     $("#lv-bpm").classList.toggle("nil", !bpm);
     $("#gl-bpm").textContent = bpm || "–";
+    this.markWaiting();
     if (this.noContact) { for (const id of ["#lv-rr", "#lv-rmssd", "#gl-rr", "#gl-rmssd"]) $(id).textContent = "–"; return; }
     if (rr && rr.length) $("#lv-rr").innerHTML = $("#gl-rr").innerHTML = `${Math.round(rr[rr.length - 1][1])} <span class="faint">ms</span>`;
   },
+  // A value not there yet has three states: nothing going on (dimmed "–"), being collected ("–"
+  // breathes, the reason underneath, the tile at full strength) and ready. Unit only with a number.
+  worn() { return !!this.streaming && !this.noContact; },
+  markWaiting() {
+    const card = $(".lv-hr-card"); if (!card) return;
+    const none = $("#lv-bpm").textContent === "–", pend = none && this.worn();
+    card.classList.toggle("wait", none && !pend);
+    card.classList.toggle("pend", pend);
+    $("#gl-bpm").classList.toggle("pend-v", pend);
+  },
+  // RMSSD over the last minute, as on the iPhone: pairs that differ by 20 % or more (an extra or a
+  // missed beat) are left out, and under 20 even pairs nothing is shown. The reason says which.
   renderRmssd() {
-    if (this.noContact) { $("#lv-rmssd").textContent = $("#gl-rmssd").textContent = "–"; return; }
-    const b = this.tacho.beats.filter((x) => x[0] > Date.now() / 1000 - 60).map((x) => x[1]);
-    if (b.length < 5) return;
-    let s = 0; for (let i = 1; i < b.length; i++) s += (b[i] - b[i - 1]) ** 2;
-    $("#lv-rmssd").innerHTML = $("#gl-rmssd").innerHTML = `${Math.round(Math.sqrt(s / (b.length - 1)))} <span class="faint">ms</span>`;
+    const els = ["#lv-rmssd", "#gl-rmssd"].map((id) => $(id)).filter(Boolean);
+    const put = (h) => els.forEach((e) => (e.innerHTML = h));
+    if (!this.worn()) { put("–"); return; }
+    const rr = this.tacho.beats.filter((x) => x[0] > Date.now() / 1000 - 60).map((x) => x[1]);
+    let s = 0, n = 0;
+    for (let i = 1; i < rr.length; i++) {
+      const a = rr[i - 1], b = rr[i];
+      if (a < 300 || a > 2000 || b < 300 || b > 2000 || Math.abs(b - a) >= 0.2 * a) continue;
+      s += (b - a) ** 2; n++;
+    }
+    if (n >= 20) { put(`${Math.round(Math.sqrt(s / n))} <span class="faint">ms</span>`); return; }
+    put(`<span class="pend-v">–</span> <span class="why">${rr.length > 20 ? t("välit epätasaisia") : t("kerätään")}</span>`);
   },
   renderQuality(q) {
     const el = $("#lv-q"); if (!el) return;
@@ -618,6 +870,29 @@ const LivePage = {
       $(".big", box).textContent = t("Odotetaan signaalia");
     }
   },
+  // Strap search turned off in Settings: nothing is under way, so every card shows the dimmed "–"
+  // state and only the ECG area says why, once, with the way back.
+  setSearchOff(off) {
+    const mon = $(".monitor"); if (!mon) return;
+    mon.classList.toggle("search-off", off);
+    for (const c of [".lv-sig-card", ".posture-card", ".tacho"]) $(c)?.classList.toggle("lv-off", off);
+    if (this.sweep) this.sweep.noScale = off;
+    if (!off) return;
+    this.tacho.set([]); this.tacho.draw();
+    this.renderAcc(null, null, null);
+    $("#lv-fighint").textContent = "";
+    for (const id of ["#lv-q", "#lv-bt"]) { const q = $(id); q.className = "quality q-none"; $(".label", q).textContent = "–"; }
+    for (const id of ["#lv-q-hint", "#lv-bt-hint"]) $(id).textContent = "\u00a0";
+    for (const id of ["#gl-q", "#gl-bt"]) { const q = $(id); q.className = "g-chip gq-none"; $(".v", q).textContent = "–"; }
+    this.renderSearchOff();
+  },
+  renderSearchOff() {
+    const box = $("#lv-empty"); if (!box) return;
+    $(".big", box).textContent = t("Vyön haku on pois päältä");
+    $("#lv-empty-sub").innerHTML = `<span>${t("Kone ei etsi vyötä, joten puhelin voi tallentaa.")}</span>
+      <button class="btn sm" id="lv-findon">${t("Ota käyttöön")}</button>`;
+    $("#lv-findon").onclick = (e) => { e.target.disabled = true; setFindStrap(true); };
+  },
   renderLink(l) {
     const el = $("#lv-bt"); if (!el) return;
     const map = { good: ["good", t("Hyvä")], fair: ["fair", t("Kohtalainen")], poor: ["poor", t("Heikko")], wait: ["fair", t("Mitataan…")], none: ["none", t("Ei yhteyttä")] };
@@ -638,8 +913,15 @@ const LivePage = {
     if (!$("#lv-pos")) return;
     if (this.noContact) { g = null; posture = null; angles = null; } // strap lying on the table: no body posture
     const label = posture ? POSTURE[posture].label : "";
-    $("#lv-pos").textContent = label;
+    if (posture !== this.posture) { this.posture = posture; this.postureSince = Date.now(); } // when the posture last changed
+    $("#lv-pos").textContent = label || "–";
+    const pend = !label && !!g; // movement data arrives, the first posture not yet
+    $("#lv-pos").classList.toggle("wait", !label && !pend);
+    $("#lv-pos").classList.toggle("pend-v", pend);
+    this.posPend = pend;
     $("#gl-pos").textContent = label || "–";
+    $("#gl-pos").classList.toggle("pend-v", pend);
+    this.renderSince();
     const hint = $("#lv-fighint");
     if (this.fig) {
       if (angles) { this.fig.setGhost(false); this.fig.setPose(angles[0], angles[1]); }
@@ -647,10 +929,13 @@ const LivePage = {
     } else if (g && $("#lv-orient")) {
       $("#lv-orient").innerHTML = orientationSvg(g);
     }
-    hint.textContent = this.noContact ? t("Vyö ei ole päällä.") : !g ? t("Ei kiihtyvyysdataa") : angles ? "" : t("Kalibroi asento, niin hahmo kääntyy kuten sinä.");
-    $("#lv-g").innerHTML = angles
-      ? t("kierto {0}° · kallistus {1}°", Math.round(angles[0]), Math.round(angles[1]))
-      : g ? `x ${Math.round(g[0])} · y ${Math.round(g[1])} · z ${Math.round(g[2])} mG` : "";
+    hint.textContent = this.noContact ? t("Vyö ei ole päällä.") : !g ? t("Ei kiihtyvyysdataa") : ""; // only the exceptions
+  },
+  renderSince() {
+    const el = $("#lv-since"); if (!el) return;
+    if (!this.posture) { el.innerHTML = this.posPend ? `<span class="why">${t("odotetaan asentoa")}</span>` : "&nbsp;"; return; }
+    const min = Math.floor((Date.now() - this.postureSince) / 60000);
+    el.textContent = min < 1 ? t("alle minuutin tässä asennossa") : t("{0} min tässä asennossa", min);
   },
   renderRec(s) {
     const el = $("#lv-rec"); if (!el) return;
@@ -668,7 +953,8 @@ const LivePage = {
       $("#lv-stop").onclick = () => stopRecording();
       $(".v", $("#gl-rec")).innerHTML = `<span class="rec-dot"></span><span class="num" data-rec-clock>${fmt.hms((Date.now() - started) / 1000)}</span>`;
     } else {
-      const why = s.auto_record === false ? t("Automaattinen aloitus on pois päältä (Asetukset). Aloita tallennus tästä.")
+      const why = s.state === "off" ? t("Vyön haku on pois päältä (Asetukset).")
+        : s.auto_record === false ? t("Automaattinen aloitus on pois päältä (Asetukset). Aloita tallennus tästä.")
         : s.auto_armed ? t("Alkaa automaattisesti, kun vyö puetaan.") : t("Pysäytetty käsin. Automaattinen aloitus palaa, kun vyö riisutaan.");
       el.innerHTML = `
         <div class="rec-time faint">${t("Ei käynnissä")}</div>
@@ -683,15 +969,15 @@ const LivePage = {
 // ------------------------------------------------------------------ posture + calibration wizard
 
 const POSTURE = {
-  supine: { label: t("Selällään"), color: "--p-a" },
-  left: { label: t("Vasen kylki"), color: "--p-b" },
-  right: { label: t("Oikea kylki"), color: "--p-c" },
-  prone: { label: t("Vatsallaan"), color: "--p-d" },
-  upright: { label: t("Pystyssä"), color: "--p-up" },
+  supine: { label: t("Selällään"), color: "--p-supine" },
+  left: { label: t("Vasen kylki"), color: "--p-left" },
+  right: { label: t("Oikea kylki"), color: "--p-right" },
+  prone: { label: t("Vatsallaan"), color: "--p-prone" },
+  upright: { label: t("Pystyssä"), color: "--p-upright" },
   moving: { label: t("Kääntyminen"), color: "--p-move" },
   unknown: { label: t("Ei asentotietoa"), color: "--none" },
-  A: { label: t("Asento {0}", "A"), color: "--p-a" }, B: { label: t("Asento {0}", "B"), color: "--p-b" },
-  C: { label: t("Asento {0}", "C"), color: "--p-c" }, D: { label: t("Asento {0}", "D"), color: "--p-d" },
+  A: { label: t("Asento {0}", "A"), color: "--p-supine" }, B: { label: t("Asento {0}", "B"), color: "--p-left" },
+  C: { label: t("Asento {0}", "C"), color: "--p-right" }, D: { label: t("Asento {0}", "D"), color: "--p-prone" },
 };
 const LYING = ["supine", "left", "right", "prone"];
 const POSE = { supine: [0, 0], left: [90, 0], right: [-90, 0], prone: [180, 0], upright: [0, 80] };
@@ -719,8 +1005,8 @@ function postureFigure(key) {
   return `<svg viewBox="0 0 160 110" class="figure">
     <line x1="10" y1="96" x2="150" y2="96" style="stroke: rgba(var(--line-rgb), .35)" stroke-width="2" stroke-linecap="round"/>
     <g transform="rotate(${rot} 80 ${rot % 180 ? 60 : 70})">
-      <ellipse cx="80" cy="${rot % 180 ? 60 : 70}" rx="${rot % 180 ? 50 : 52}" ry="${rot % 180 ? 30 : 24}" fill="rgba(124,140,255,.16)" style="stroke: var(--p-a)" stroke-width="2"/>
-      <circle cx="80" cy="${(rot % 180 ? 60 : 70) - (rot % 180 ? 30 : 24)}" r="6" style="fill: var(--ecg)"/>
+      <ellipse cx="80" cy="${rot % 180 ? 60 : 70}" rx="${rot % 180 ? 50 : 52}" ry="${rot % 180 ? 30 : 24}" fill="color-mix(in srgb, var(--posture) 16%, transparent)" style="stroke: var(--posture)" stroke-width="2"/>
+      <circle cx="80" cy="${(rot % 180 ? 60 : 70) - (rot % 180 ? 30 : 24)}" r="6" style="fill: var(--text)"/>
     </g>
     <text x="80" y="108" text-anchor="middle" font-size="9" style="fill: rgba(var(--line-rgb), .7)">${t("jalkopäästä katsottuna · ● vyö")}</text>
   </svg>`;
@@ -778,22 +1064,21 @@ const Calib = {
     const streaming = Live.status && Live.status.state === "streaming";
     $("#cb-body").innerHTML = `
       <div class="cb-step">
+        ${this.step === 0 ? `<p class="cb-intro">${t("Valinnainen tarkennus. Selällään ja vasen kylki riittävät, vie noin minuutin.")}</p>` : ""}
         ${this.fig ? '<div id="cb-figslot"></div>' : postureFigure(st.key)}
         <h2>${POSTURE[st.key].label}${st.required ? "" : ` <span class="opt">${t("valinnainen")}</span>`}</h2>
         <p class="hint">${st.text}</p>
-        <div class="cb-run" id="cb-run">
-          ${res ? (res.ok
-            ? `<div class="cb-ok">✓ ${t("Mitattu")} · ${Math.round(res.magnitude)} mG · ${t("vaihtelu")} ${dec(res.spread_deg, 1)}°</div>`
-            : `<div class="cb-fail">✕ ${esc(res.reason || t("Mittaus epäonnistui"))}</div>`) : ""}
-        </div>
+        <div class="cb-slot"><div class="cb-run" id="cb-run">${res ? (res.ok
+            ? `<div class="cb-ok">✓ ${t("Mitattu")}<span class="cb-num">${Math.round(res.magnitude)} mG · ${t("vaihtelu")} ${dec(res.spread_deg, 1)}°</span></div>`
+            : `<div class="cb-fail">✕ ${esc(res.reason || t("Mittaus epäonnistui"))}</div>`) : ""}</div>
         <div class="btn-row cb-actions">
           ${res && res.ok
             ? `<button class="btn" id="cb-redo">${t("Mittaa uudelleen")}</button><button class="btn primary" id="cb-next">${t("Seuraava")} →</button>`
             : `<button class="btn primary big" id="cb-go" ${streaming ? "" : "disabled"}>${res ? t("Yritä uudelleen") : t("Aloita ({0} s)", CAPTURE_S)}</button>
                ${st.required ? "" : `<button class="btn" id="cb-skip">${t("Ohita")}</button>`}`}
-        </div>
-        ${streaming ? `<p class="hint faint">${t("Kun painat Aloita, sinulla on {0} s aikaa asettua. Mittauksen lopussa kuuluu merkkiääni ja puhelin värähtää.", PREP_S)}</p>`
-          : `<p class="hint" style="color:var(--fair)">${t("Vyö ei ole yhdistettynä.")}</p>`}
+        </div></div>
+        ${!streaming ? `<p class="hint" style="color:var(--fair)">${t("Vyö ei ole yhdistettynä.")}</p>`
+          : `<p class="hint faint"${res ? ' style="visibility:hidden"' : ""}>${navigator.vibrate && matchMedia("(pointer: coarse)").matches ? t("Sinulla on {0} s aikaa asettua. Lopussa kuuluu merkkiääni ja puhelin värähtää.", PREP_S) : t("Sinulla on {0} s aikaa asettua. Lopussa kuuluu merkkiääni.", PREP_S)}</p>`}
         ${Live.status && Live.status.simulated ? `<p class="hint faint">${t("Simulaattori asettaa asennon automaattisesti.")}</p>` : ""}
       </div>`;
     if (this.fig) { $("#cb-figslot").replaceWith(this.figEl); this.fig.setPose(...POSE[st.key]); }
@@ -857,7 +1142,7 @@ const Calib = {
       <table class="mini"><tr><th>${t("Asento")}</th><th>${t("Kulma selällään-asennosta")}</th></tr>
         ${LYING.map((k) => `<tr><td><i class="sw" style="background:var(${POSTURE[k].color})"></i>${POSTURE[k].label}</td><td class="num">${q.angles[k] != null ? Math.round(q.angles[k]) + "°" : "–"}${refs[k] ? "" : ` <span class="faint">${t("arvioitu")}</span>`}</td></tr>`).join("")}
       </table>
-      ${q.warnings.length ? `<div class="warn">${q.warnings.map(esc).join("<br>")}</div>` : `<p class="hint">${t("Kulmat näyttävät järkeviltä. Kalibrointi on käytössä seuraavasta tallenteesta alkaen.")}</p>`}
+      ${q.warnings.length ? `<div class="warn">${q.warnings.map(esc).join("<br>")}</div>` : `<p class="hint">${t("Kalibrointi on käytössä heti Livessä ja seuraavasta tallenteesta alkaen.")}</p>`}
       <div class="btn-row cb-actions"><button class="btn primary" id="cb-done">${t("Valmis")}</button></div></div>`;
     $("#cb-done").onclick = () => this.close();
   },
@@ -886,7 +1171,7 @@ function confirmDialog({ title, body, confirm = "OK", cancel = t("Peru"), danger
 
 // Stop the recording, after a question: the stop button sits close to the symptom button.
 async function stopRecording() {
-  const ok = await confirmDialog({ title: t("Lopetetaanko tallennus?"), body: t("Tallenne päättyy tähän ja jää Tallenteet-sivulle."), confirm: t("Lopeta tallennus") });
+  const ok = await confirmDialog({ title: t("Lopetetaanko tallennus?"), body: t("Tallenne päättyy tähän ja jää Tallenteet-sivulle."), confirm: t("Lopeta tallennus"), danger: true });
   if (ok) api("/api/recording/stop", { method: "POST" });
 }
 
@@ -900,13 +1185,14 @@ function toast(html, action) {
   setTimeout(() => el.isConnected && el.remove(), 10000);
 }
 
+// saves a symptom mark in the running recording; returns {session_id, event}, or null (told in a toast)
 async function markSymptom(btn) {
   btn.classList.add("pressed"); setTimeout(() => btn.classList.remove("pressed"), 400);
   if (navigator.vibrate) navigator.vibrate(60);
   const r = await fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { toast(esc(j.detail || t("Merkintä epäonnistui"))); return; }
-  toast(t("Merkitty klo {0}. Näet sen tallenteen aikajanalla.", fmt.clockSec(j.event.wall_ns / 1e6)));
+  if (!r.ok) { toast(esc(j.detail || t("Merkintä epäonnistui"))); return null; }
+  return j;
 }
 
 async function deleteRecording(id, label) {
@@ -976,7 +1262,7 @@ const Trend = {
         .filter((s) => s.vals.some((v) => v != null));
     }
     const m = TREND_METRICS[this.metric];
-    return [{ key: this.metric, color: css(this.metric === "rmssd" || this.metric === "hr" ? "--hr" : "--ecg"), label: m.label, vals: this.points.map(m.get) }];
+    return [{ key: this.metric, color: css(this.metric === "rmssd" || this.metric === "hr" ? "--hr" : "--system"), label: m.label, vals: this.points.map(m.get) }];
   },
   draw() {
     const cv = $("#tr-cv"); if (!cv) return;
@@ -1024,8 +1310,11 @@ const Trend = {
     // symptom markers under the dots
     this.points.forEach((p, i) => {
       if (!p.symptoms) return;
+      // a magenta dot and the count: the heart means heart rate only
+      const x = X(xs[i]);
       ctx.fillStyle = css("--sym"); ctx.font = "10px " + css("--font");
-      ctx.fillText(`♥${p.symptoms}`, X(xs[i]) - 9, h - pad.b + 2);
+      ctx.beginPath(); ctx.arc(x - 6, h - pad.b - 2, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillText(`${p.symptoms}`, x - 1, h - pad.b + 2);
     });
     // summary + legend
     const main = ser[0];
@@ -1050,7 +1339,7 @@ const Trend = {
     const m = TREND_METRICS[this.metric], ser = this.series(), i = this.points.indexOf(p);
     const d = new Date(p.start_wall_ns / 1e6);
     const rows = ser.map((s) => `${this.metric === "posture" ? `<i class="sw" style="background:${s.color}"></i>${s.label} ` : ""}<b>${s.vals[i] == null ? "–" : dec(s.vals[i], m.digits)}</b> ${m.unit}`);
-    tip.innerHTML = `<span class="t">${d.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "numeric" })} ${fmt.clock(d.getTime())} · ${fmt.dur(p.duration_s)}</span><br>${rows.join("<br>")}${p.symptoms ? `<br><span style="color:var(--sym)">♥</span> ${t("{0} oiremerkintää", p.symptoms)}` : ""}`;
+    tip.innerHTML = `<span class="t">${d.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "numeric" })} ${fmt.clock(d.getTime())} · ${fmt.dur(p.duration_s)}</span><br>${rows.join("<br>")}${p.symptoms ? `<br><span class="sym-dot"></span> ${t("{0} oiremerkintää", p.symptoms)}` : ""}`;
     tip.style.display = "block";
     tip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - 220)}px`;
     tip.style.top = `${e.clientY + 14}px`;
@@ -1082,91 +1371,162 @@ function qualityChip(score) {
 function analysisChip(an) {
   const at = an.scheduled_at ? an.scheduled_at.replace(":", ".") : "";
   const txt = { pending: an.scheduled_at === "end" ? t("Analyysi pian") : t("Analyysi klo {0}", at), queued: t("Analyysi jonossa"), running: t("Analysoidaan {0} %", Math.round((an.progress || 0) * 100)),
-    done: t("Analysoitu"), stale: t("Analysoi uudelleen"), error: t("Analyysivirhe") }[an.state];
+    done: t("Analysoitu"), error: t("Analyysivirhe") }[an.state];
   if (!txt) return "";
-  const c = an.state === "done" ? "--good" : an.state === "error" ? "--poor" : "--fair";
+  const c = an.state === "done" ? "--muted" : an.state === "error" ? "--poor" : "--fair"; // green is for good signal only
   return `<span class="chip"><span class="sw" style="background:var(${c})"></span>${txt}</span>`;
 }
 
 const DOWNLOAD_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>`;
 
-// A recording made with the phone app arrives as a zip: the Import button, or dropped on the page.
+const FOLDER_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
+const RECORDING_FILE = /^(meta\.json|phone\.jsonl|recorder\.jsonl|chunk-\d{4,}\.rec\.gz)$/;
+
+// A recording made with another recorder (the phone, the ESP32 band unit) arrives as a zip or a
+// folder: the Import buttons, or dropped anywhere in the app. A folder may hold one recording, one
+// nested once more, or several; the server finds them and reads each one's id from its meta.json.
 const Importer = {
   busy: false,
-  button() { return `<button class="btn import-btn" data-import>${DOWNLOAD_SVG}<span>${t("Tuo tallenne")}</span></button>`; },
+  button() {
+    return `<span class="import-btns"><button class="btn import-btn" data-import="zip">${DOWNLOAD_SVG}<span class="lbl">${t("Tuo tallenne")}</span></button>`
+      + `<button class="btn import-btn" data-import="dir" title="${t("Tallennekansio tai kansio, jossa on useita tallenteita")}">${FOLDER_SVG}<span>${t("Tuo kansio")}</span></button></span>`;
+  },
   bind(root) {
     root.querySelectorAll("[data-import]").forEach((b) => {
       b.disabled = this.busy;
-      b.onclick = () => this.picker().click();
+      b.onclick = () => this.picker(b.dataset.import).click();
     });
   },
-  // One file input kept in the page: Safari does not report the choice from an input that is not
+  // File inputs kept in the page: Safari does not report the choice from an input that is not
   // in the document, so a throwaway input made on each click did nothing there.
-  picker() {
-    let input = document.getElementById("import-file");
+  picker(kind) {
+    const id = kind === "dir" ? "import-dir" : "import-file";
+    let input = document.getElementById(id);
     if (!input) {
       input = document.createElement("input");
-      input.type = "file"; input.id = "import-file"; input.hidden = true;
-      input.accept = ".zip,application/zip"; input.multiple = true;
-      input.onchange = () => { const files = [...input.files]; input.value = ""; this.run(files); };
+      input.type = "file"; input.id = id; input.hidden = true; input.multiple = true;
+      if (kind === "dir") input.webkitdirectory = true; else input.accept = ".zip,application/zip";
+      input.onchange = () => {
+        const items = [...input.files].map((f) => ({ file: f, path: f.webkitRelativePath || f.name }));
+        input.value = "";
+        this.run(items);
+      };
       document.body.appendChild(input);
     }
     return input;
   },
-  label(text) { document.querySelectorAll("[data-import] span").forEach((s) => (s.textContent = text)); },
-  async run(files) {
-    if (this.busy || !files.length) return;
+  label(text) { document.querySelectorAll("[data-import] .lbl").forEach((s) => (s.textContent = text)); },
+  async post(url, body, type) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": type }, body });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.detail || r.status), { info: j });
+    return j;
+  },
+  async run(items) {
+    if (this.busy || !items.length) return;
+    const zips = items.filter((i) => /\.zip$/i.test(i.file.name));
+    const loose = items.filter((i) => RECORDING_FILE.test(i.file.name));
     this.busy = true;
-    this.label(t("Tuodaan…"));
     document.querySelectorAll("[data-import]").forEach((b) => (b.disabled = true));
-    const done = [];
-    let problem = null;
-    for (const f of files) {
-      let r, j = {};
-      try {
-        r = await fetch("/api/import", { method: "POST", headers: { "Content-Type": "application/zip" }, body: f });
-        j = await r.json().catch(() => ({}));
-      } catch (e) { problem = { error: "network" }; break; }
-      if (r.ok) done.push(j.id); else { problem = j; break; }
+    this.label(t("Tuodaan…"));
+    const results = [], failed = [];
+    const take = async (job) => {
+      try { results.push(...(await job()).results); }
+      catch (e) { failed.push(e.info && e.info.error ? e.info : { error: "network" }); }
+    };
+    for (const z of zips) await take(() => this.post("/api/import", z.file, "application/zip"));
+    if (loose.length) {
+      const batch = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
+      await take(async () => {
+        for (let i = 0; i < loose.length; i++) {
+          this.label(t("Tuodaan… {0}/{1}", i + 1, loose.length));
+          const q = `batch=${batch}&path=${encodeURIComponent(loose[i].path)}`;
+          await this.post(`/api/import/file?${q}`, loose[i].file, "application/octet-stream");
+        }
+        return this.post(`/api/import/commit?batch=${batch}`, "", "application/json");
+      });
     }
+    if (!zips.length && !loose.length) failed.push({ error: "empty" });
     this.busy = false;
     this.label(t("Tuo tallenne"));
     document.querySelectorAll("[data-import]").forEach((b) => (b.disabled = false));
-    if (problem) this.tell(problem);
-    else toast(done.length === 1 ? t("Tallenne tuotu") : t("{0} tallennetta tuotu", done.length));
+    const done = results.filter((r) => r.status === "imported").map((r) => r.id);
+    const had = results.filter((r) => r.status === "exists");
+    failed.push(...results.filter((r) => r.status === "error"));
+    this.tell(done, had, failed);
     if (done.length && current === RecordingsPage) { RecordingsPage.fresh = done; await RecordingsPage.mount($("#view")); }
   },
-  tell(p) {
-    const msg = {
-      not_zip: t("Tiedosto ei ole zip."),
-      not_one: t("Zipissä pitää olla yksi tallenne."),
-      exists: t("Tallenne on jo tuotu."),
-      running: t("Tallennus on vielä käynnissä puhelimessa. Lopeta se ensin."),
-      damaged: t("Zip on vioittunut tai keskeneräinen. Vie tallenne puhelimesta uudelleen."),
-      missing: t("Zip on vioittunut tai keskeneräinen. Vie tallenne puhelimesta uudelleen."),
-    }[p.error] || t("Tuonti epäonnistui.");
-    toast(esc(msg), p.error === "exists" && p.id ? { label: t("Avaa"), run: () => { location.hash = `#/recording/${p.id}`; } } : undefined);
+  reason(p) {
+    return {
+      not_zip: t("tiedosto ei ole ZIP-tiedosto"),
+      empty: t("tallennetta ei löytynyt"),
+      running: t("tallennus on yhä käynnissä tallentimessa"),
+      damaged: t("ZIP-tiedosto on vioittunut tai keskeneräinen"),
+      missing: t("tallenteesta puuttuu tiedostoja"),
+      network: t("yhteys sovellukseen katkesi"),
+    }[p.error] || t("tuntematon virhe");
   },
-  // drag and drop: only while the Recordings page is open
+  // one summary for the whole import: "Tuotiin 3, 1 oli jo tallenteissa, 1 epäonnistui: syy"
+  tell(done, had, failed) {
+    const open = (id) => ({ label: t("Avaa"), run: () => { location.hash = id ? `#/recording/${id}` : "#/recordings"; } });
+    const away = current !== RecordingsPage;
+    if (!had.length && !failed.length) {
+      return toast(done.length === 1 ? t("Tallenne tuotu") : t("{0} tallennetta tuotu", done.length),
+        away ? open(done.length === 1 ? done[0] : null) : undefined);
+    }
+    if (!done.length && !failed.length && had.length === 1) return toast(esc(t("Tallenne on jo tuotu.")), had[0].id ? open(had[0].id) : undefined);
+    if (!done.length && !had.length) return toast(esc(t("Tuonti epäonnistui: {0}.", this.reason(failed[0]))));
+    const parts = [];
+    if (done.length) parts.push(t("Tuotiin {0}", done.length));
+    if (had.length) parts.push(t("{0} oli jo tallenteissa", had.length));
+    if (failed.length) parts.push(t("{0} epäonnistui: {1}", failed.length, this.reason(failed[0])));
+    const msg = parts.join(", ");
+    toast(esc(msg.charAt(0).toUpperCase() + msg.slice(1)), done.length && away ? open(done.length === 1 ? done[0] : null) : undefined);
+  },
+  // Drag and drop, anywhere in the app. A drop is always taken here: a file let through would make
+  // the browser leave the app and open the file instead.
   depth: 0,
-  hasFiles(e) { return current === RecordingsPage && e.dataTransfer && [...e.dataTransfer.types].includes("Files"); },
+  hasFiles(e) { return e.dataTransfer && [...e.dataTransfer.types].includes("Files"); },
   overlay(on) {
     let el = document.getElementById("drop-cover");
     if (on && !el) {
       el = document.createElement("div");
       el.id = "drop-cover";
-      el.innerHTML = `<div class="drop-card">${DOWNLOAD_SVG}<div class="big">${t("Pudota zip tähän")}</div><div class="sub">${t("Puhelimella tehty tallenne")}</div></div>`;
+      el.innerHTML = `<div class="drop-card">${DOWNLOAD_SVG}<div class="big">${t("Pudota tallenteen ZIP-tiedosto tai kansio tähän")}</div><div class="sub">${t("Tallentimella tehty tallenne")}</div></div>`;
       document.body.appendChild(el);
     } else if (!on && el) el.remove();
   },
+  // the dropped files and folders, folders walked through; entries must be taken during the drop event
+  async dropped(entries, files) {
+    if (!entries.length) return files.map((f) => ({ file: f, path: f.name }));
+    const out = [];
+    const walk = async (en) => {
+      if (en.isFile) {
+        if (!/\.zip$/i.test(en.name) && !RECORDING_FILE.test(en.name)) return;
+        const f = await new Promise((ok, no) => en.file(ok, no));
+        out.push({ file: f, path: en.fullPath.replace(/^\/+/, "") });
+      } else if (en.isDirectory) {
+        const reader = en.createReader();
+        for (;;) {
+          const batch = await new Promise((ok, no) => reader.readEntries(ok, no));
+          if (!batch.length) break;
+          for (const c of batch) await walk(c);
+        }
+      }
+    };
+    for (const en of entries) await walk(en);
+    return out;
+  },
   init() {
     window.addEventListener("dragenter", (e) => { if (!this.hasFiles(e)) return; e.preventDefault(); this.depth++; this.overlay(true); });
-    window.addEventListener("dragover", (e) => { if (!this.hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+    window.addEventListener("dragover", (e) => { if (!this.hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = this.busy ? "none" : "copy"; });
     window.addEventListener("dragleave", (e) => { if (!this.hasFiles(e)) return; if (--this.depth <= 0) { this.depth = 0; this.overlay(false); } });
     window.addEventListener("drop", (e) => {
       if (!this.hasFiles(e)) return;
       e.preventDefault(); this.depth = 0; this.overlay(false);
-      this.run([...e.dataTransfer.files]);
+      if (this.busy) return;
+      const entries = [...e.dataTransfer.items].map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).filter(Boolean);
+      this.dropped(entries, [...e.dataTransfer.files]).then((items) => (items.length ? this.run(items) : this.tell([], [], [{ error: "empty" }])));
     });
   },
 };
@@ -1184,7 +1544,7 @@ const RecordingsPage = {
     if (!$("#nl")) return; // navigated away while loading
     if (!list.length) {
       $("#nl").outerHTML = `<div class="card empty-state"><div class="big">${t("Ei vielä tallenteita")}</div>${t("Tallennus alkaa automaattisesti, kun puet vyön.")}
-        <div style="margin-top:6px">${t("Puhelimella tehdyn tallenteen voi tuoda tänne.")}</div><div style="margin-top:16px">${Importer.button()}</div></div>`;
+        <div style="margin-top:6px">${t("Tallentimella tehdyn tallenteen voi tuoda tänne ZIP-tiedostona tai kansiona.")}</div><div style="margin-top:16px">${Importer.button()}</div></div>`;
       Importer.bind(el);
       return;
     }
@@ -1195,10 +1555,10 @@ const RecordingsPage = {
       const live = m.state === "recording";
       return `<a class="card night fade-in${this.fresh.includes(m.id) ? " fresh" : ""}" style="animation-delay:${i * 40}ms" href="#/recording/${esc(m.id)}">
         <div><div class="wd">${esc(day.wd)}</div><div class="date">${esc(day.date)}</div>
-        <div class="time">${fmt.range(t0, t1, live)} · ${fmt.dur((t1 - t0) / 1000)}</div></div>
+        <div class="time">${fmt.range(t0, t1, live)}${clockNote(m.recorder)} · ${fmt.dur((t1 - t0) / 1000)}${demoNote(m)}</div></div>
         ${s ? sparkSvg(s.hr_spark) : `<div class="hint" style="height:54px;display:grid;place-items:center">${t("Yhteenveto lasketaan, kun tallenne päättyy.")}</div>`}
         <div class="chips">
-          ${live ? `<span class="chip live"><span class="sw" style="background:var(--ecg)"></span>${t("Tallentaa nyt")}</span>` : ""}
+          ${live ? `<span class="chip live"><span class="sw" style="background:var(--rec)"></span>${t("Tallentaa nyt")}</span>` : ""}
           ${s && s.hr_mean ? `<span class="chip">${t("Syke")} <b>${Math.round(s.hr_mean)}</b> (${s.hr_min}–${s.hr_max})</span>` : ""}
           ${s ? qualityChip(s.quality_score) : ""}
           ${s && s.disconnects ? `<span class="chip">${t("Katkoja")} <b>${s.disconnects}</b></span>` : ""}
@@ -1238,7 +1598,7 @@ function postureLegend(p, classes) {
     `<span><i style="background:var(${POSTURE[k].color})"></i>${POSTURE[k].label} <span class="faint">${Math.round(((counts[k] || 0) / (total || 1)) * 100)} %</span></span>`).join("");
 }
 
-const CAL_HOW = { chosen: t("valittu tälle tallenteelle"), auto: t("uusin ennen tallennetta"), later: t("lähin (tehty tallenteen jälkeen)") };
+const CAL_HOW = { default: "", chosen: t("valittu tälle tallenteelle"), auto: t("uusin ennen tallennetta"), later: t("lähin (tehty tallenteen jälkeen)") };
 
 function calSource(src) {
   if (!src || src === "live") return t("Live-kalibrointi");
@@ -1267,25 +1627,30 @@ class RecordingView {
       <a class="back" href="#/recordings">← ${t("Tallenteet")}</a>
       <div class="page-head fade-in"><div>
         <h1 style="text-transform:capitalize">${esc(day.wd)} ${esc(day.date)}</h1>
-        <div class="sub">${live ? fmt.clock(this.t0) + " – " + t("käynnissä") : fmt.range(this.t0, this.t0 + this.dur * 1000)} · ${esc(m.device?.name || "")}${m.end_reason ? ` · ${t("päättyi: {0}", esc(endReason(m.end_reason)))}` : ""}</div>
-      </div><span class="spacer"></span>
-        <a class="btn sm" id="nv-viewer" href="#/viewer/${encodeURIComponent(this.id)}" title="${t("Koko tallenne yhdellä näytöllä")}">${t("Tarkastelu")}</a>
+        <div class="sub">${live ? fmt.clock(this.t0) + " – " + t("käynnissä") : fmt.range(this.t0, this.t0 + this.dur * 1000)}${clockNote(m.recorder)} · ${esc(m.device?.name || "")}${demoNote(m)}${recordedOn(m.recorder)}${m.end_reason ? ` · ${t("päättyi: {0}", esc(endReason(m.end_reason)))}` : ""}</div>
+      </div></div>
+      <div class="btn-row rec-actions fade-in">
+        <button class="btn sm" id="nv-run" disabled title="${t("Analyysi tunnistaa lisälyönnit EKG:stä (VES/SVES) ja laskee ne asennoittain, sekä sykkeen ja sykevälivaihtelun.")}">${icon("scan")}<span>${t("Analysoi nyt")}</span></button>
+        <a class="btn sm" id="nv-viewer" href="#/viewer/${encodeURIComponent(this.id)}" title="${t("Koko tallenne yhdellä näytöllä")}">${icon("beat")}${t("Tarkastele EKG:tä")}</a>
         <button class="btn sm" id="nv-pdf" ${live ? `disabled title="${t("Raportin voi tehdä, kun tallennus on päättynyt")}"` : ""}>
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>${t("PDF-raportti")}</button>
         <button class="btn sm ghost-danger" id="nv-del" ${live ? `disabled title="${t("Lopeta tallennus ennen poistamista")}"` : ""}>
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>${t("Poista")}</button>
       </div>
-      <div class="grid stats fade-in">
-        ${stat(t("Kesto"), fmt.dur(this.dur).replace(" min", "<small>min</small>").replace(" h", "<small>h</small>"), `${fmt.clock(this.t0)}–${fmt.clock(this.t0 + this.dur * 1000)}`)}
-        ${stat(t("Tallennettu"), s ? `${fmt.pct(s.coverage, 1)}<small>%</small>` : "–", gapTotal > 1 ? t("katkoja {0}", fmt.dur(gapTotal)) : t("ei katkoja"))}
-        ${stat(t("Signaalin laatu"), s ? `${fmt.pct(s.quality_score)}<small>%</small>` : "–", s ? t("heikkoa {0} %", fmt.pct((s.quality_windows.poor + s.quality_windows.none) / Math.max(1, Object.values(s.quality_windows).reduce((a, b) => a + b, 0)), 1)) : t("lasketaan lopuksi"))}
-        ${stat(t("Keskisyke"), s && s.hr_mean ? `${Math.round(s.hr_mean)}<small>bpm</small>` : "–", s && s.hr_min ? t("vaihteluväli {0}–{1}", s.hr_min, s.hr_max) : "")}
+      <div class="an-state" id="nv-anstate" hidden></div>
+      ${this.resultTiles()}
+      <div class="grid stats small fade-in">
+        ${stat(t("Kesto"), fmt.dur(this.dur).replace(" min", "<small>min</small>").replace(" h", "<small>h</small>"), `${fmt.clock(this.t0)}–${fmt.clock(this.t0 + this.dur * 1000)}`, "system", "time")}
+        ${stat(t("Tallennettu"), s ? `${fmt.pct(s.coverage, 1)}<small>%</small>` : "–", gapTotal > 1 ? t("katkoja {0}", fmt.dur(gapTotal)) : t("ei katkoja"), "system", "database")}
+        ${stat(t("Signaalin laatu"), s ? `${fmt.pct(s.quality_score)}<small>%</small>` : "–", s ? t("heikkoa {0} %", fmt.pct((s.quality_windows.poor + s.quality_windows.none) / Math.max(1, Object.values(s.quality_windows).reduce((a, b) => a + b, 0)), 1)) : t("lasketaan lopuksi"), "system", "signal")}
         ${(() => {
           const e = d.analysis && d.analysis.result && d.analysis.result.ectopy;
-          return e && e.method === "ecg" ? stat(t("Lyöntejä"), fmt.int(e.beats), t("EKG:n R-piikit")) : stat(t("Lyöntejä"), s ? `${fmt.int(s.rr_count)}` : "–", t("vyön RR-välit"));
+          return e && e.method === "ecg" ? stat(t("Lyöntejä"), fmt.int(e.beats), t("EKG:n R-piikit"), "system", "hash") : stat(t("Lyöntejä"), s ? `${fmt.int(s.rr_count)}` : "–", t("vyön RR-välit"), "system", "hash");
         })()}
-        ${stat(t("Yhteyskatkot"), String(Math.max(0, m.connections.length - 1)), t("{0} yhteysjaksoa", m.connections.length))}
+        ${stat(t("Yhteyskatkot"), String(Math.max(0, m.connections.length - 1)), t("{0} yhteysjaksoa", m.connections.length), "system", "gap")}
       </div>
+
+      <section class="card fade-in" id="nv-an" hidden></section>
 
       <section class="card timeline fade-in">
         <div class="card-head"><span class="card-title">${t("Aikajana")}</span><span class="meta" id="nv-cursor"></span></div>
@@ -1305,13 +1670,16 @@ class RecordingView {
 
       <section class="card fade-in symcard" id="nv-sym"></section>
 
-      <section class="card fade-in calcard" id="nv-cal"></section>
-
       <section class="card detail fade-in">
         <div class="card-head">
           <span class="card-title">${t("EKG")}</span>
           <span class="num" id="nv-dt" style="font-weight:600"></span>
           <span class="meta" id="nv-dmeta"></span>
+          <div class="ect-nav" id="nv-enav" ${this.ectopics.length ? "" : "hidden"}>
+            <button class="btn sm" id="nv-eprev" title="${t("Edellinen lisälyönti")}">‹</button>
+            <span class="ect-count"><i></i><span id="nv-ecount">${t("Lisälyönnit {0}", this.ectopics.length)}</span></span>
+            <button class="btn sm" id="nv-enext" title="${t("Seuraava lisälyönti")}">›</button>
+          </div>
         </div>
         <canvas id="nv-detail"></canvas>
         <div class="foot">
@@ -1324,16 +1692,11 @@ class RecordingView {
               <label class="check" title="${t("Toisto hidastuu 1×-nopeuteen {0} s ennen lisälyöntiä tai oiremerkintää ja {0} s sen jälkeen.", SLOW_S)}"><input type="checkbox" id="nv-slowat" ${this.slowAt ? "checked" : ""}> ${t("Hidasta havainnoissa")}</label>
           </div>
           <div class="seg" id="nv-spans">${[5, 10, 30, 60, 300, 900, 1800, 3600].map((v) => `<button data-span="${v}">${v < 60 ? v + " s" : v < 3600 ? v / 60 + " min" : v / 3600 + " h"}</button>`).join("")}</div>
-          <div class="ect-nav" id="nv-enav" ${this.ectopics.length ? "" : "hidden"}>
-            <button class="btn sm" id="nv-eprev" title="${t("Edellinen lisälyönti")}">‹</button>
-            <span class="ect-count"><i></i><span id="nv-ecount">${t("Lisälyönnit {0}", this.ectopics.length)}</span></span>
-            <button class="btn sm" id="nv-enext" title="${t("Seuraava lisälyönti")}">›</button>
-          </div>
           <span class="hint">${t("Vedä siirtääksesi, klikkaa aikajanaa hypätäksesi.")}</span>
         </div>
       </section>
 
-      <section class="card fade-in" id="nv-an"></section>`;
+      <section class="card fade-in calcard" id="nv-cal"></section>`;
     this.renderSymptoms();
     this.renderCal();
     this.renderAnalysis(d.analysis);
@@ -1404,7 +1767,8 @@ class RecordingView {
     const have = new Set(this.marks.map((x) => x.posture));
     $("#nv-cal").innerHTML = `
       <div class="card-head"><span class="card-title">${t("Asennon kalibrointi")}</span>
-        <span class="meta">${cur ? `${esc(calLabel(cur.id))} · ${esc(calSource(cur.source))} · ${esc(CAL_HOW[cur.how] || "")}` : t("ei kalibrointia")}</span></div>
+        <span class="meta">${cur && cur.how === "default" ? (cur.flipped ? t("vakioakselit, vyö ylösalaisin") : t("vakioakselit"))
+          : cur ? `${esc(calLabel(cur.id))} · ${esc(calSource(cur.source))} · ${esc(CAL_HOW[cur.how] || "")}` : t("ei kalibrointia")}</span></div>
       <div class="btn-row">
         <select id="nv-calsel" ${cals.length ? "" : "disabled"}>
           <option value="">${t("Automaattinen (uusin ennen tallennetta)")}</option>
@@ -1458,34 +1822,75 @@ class RecordingView {
 
   // ---------------------------------------------------------------- analysis card
 
+  // the analysis results on top: dimmed with "–" until the recording has been analysed
+  resultTiles() {
+    const d = this.d, s = d.summary, r = d.analysis && d.analysis.result;
+    const e = r && (r.ectopy || r.ectopy_rr);
+    // without results: dimmed "analysoimatta", or while the analysis runs "–" breathes over "analysoidaan"
+    const st = d.analysis && d.analysis.status, busy = !!st && (st.state === "queued" || st.state === "running");
+    const wait = (html) => (e ? html : html.replace('class="tile stat', `class="tile stat an-wait ${busy ? "pend" : "wait"}`));
+    const sub = e ? null : busy ? t("analysoidaan") : t("analysoimatta");
+    const hours = rateHours(e, this.dur * (s && s.coverage != null ? s.coverage : 1));
+    const share = e && e.share != null ? (e.share * 100 === 0 ? "0" : dec(e.share * 100, e.share * 100 < 0.1 ? 2 : 1)) : null;
+    const perH = (n) => (n == null ? "–" : dec(n / hours, n / hours < 10 ? 1 : 0));
+    const ecg = e && e.method === "ecg";
+    // the common 24 h Holter reference (VES over 10 % of beats) is shown only on day-long recordings:
+    // a short one says little about a whole day. A neutral note, not a verdict or a colour.
+    const vesHigh = ecg && e.beats > 0 && e.ves / e.beats > 0.1 && hours >= 20;
+    const rv = (ecg && e.review) || {};
+    const vesSub = sub || (ecg ? reviewSub(e.ves, rv.ves, rv.all) + (vesHigh ? ` · <a href="#/about/lisalyonnit">${t("runsaasti, näytä lääkärille")}</a>` : "") : t("vain EKG-analyysista"));
+    return `<div class="grid stats results fade-in">
+        ${wait(stat(t("Lisälyönnit"), share != null ? `${share}<small>%</small>` : "–", sub || (ecg ? reviewSub(e.count || 0, rv.all) : t("{0} kpl", fmt.int(e.count || 0))), "heart", "heartPulse", reviewTip(rv.all)))}
+        ${wait(stat("VES / h", ecg ? perH(e.ves) : "–", vesSub, "heart", "dot:--ves", reviewTip(rv.ves)))}
+        ${wait(stat("SVES / h", ecg ? perH(e.sves) : "–", sub || (ecg ? reviewSub(e.sves, rv.sves, rv.all) : t("vain EKG-analyysista")), "heart", "dot:--sves", reviewTip(rv.sves)))}
+        ${stat(t("Keskisyke"), s && s.hr_mean ? `${Math.round(s.hr_mean)}<small>bpm</small>` : "–", s && s.hr_min ? t("vaihteluväli {0}–{1}", s.hr_min, s.hr_max) : "", "heart", "heart")}
+      </div>`;
+  }
+
   renderAnalysis(a) {
     if (this.dead) return;
     const st = a.status, res = a.result;
-    const at = st.scheduled_at === "end" ? t("pian") : st.scheduled_at ? t("klo {0}", st.scheduled_at.replace(":", LANG === "fi" ? "." : ":")) : t("painikkeesta");
-    const state = {
-      recording: ["", t("Analysoidaan, kun tallenne on päättynyt.")],
-      pending: ["", st.deferred === "recording" ? t("Ajetaan automaattisesti, kun käynnissä oleva tallennus päättyy.") : st.scheduled_at === "end" ? t("Analysoidaan pian.") : t("Odottaa päivittäistä analyysia ({0}).", at)],
-      queued: ["wait", t("Jonossa…")],
-      running: ["wait", t("Analysoidaan… {0} %", Math.round((st.progress || 0) * 100))],
-      done: ["ok", `${t("Analysoitu")} ${res && res.created_at ? fmt.clock(Date.parse(res.created_at)) : ""}${res && res.created_at ? " · " + new Date(Date.parse(res.created_at)).toLocaleDateString(LOCALE, { day: "numeric", month: "numeric" }) : ""}`],
-      stale: ["warn", t("Kalibrointi on muuttunut analyysin jälkeen. Analysoi uudelleen.")],
-      error: ["err", t("Virhe: {0}", st.error || "")],
-    }[st.state] || ["", st.state];
     const busy = st.state === "queued" || st.state === "running";
     const canRun = st.state !== "recording" && !busy;
-    $("#nv-an").innerHTML = `
-      <div class="card-head"><span class="card-title">${t("Analyysi")}</span>
-        <span class="status-chip ${state[0]}">${esc(state[1])}</span>
-        <span class="spacer"></span>
-        <button class="btn sm ${st.state === "pending" || st.state === "stale" ? "primary" : ""}" id="nv-run" ${canRun ? "" : "disabled"}>${res ? t("Analysoi uudelleen") : t("Analysoi nyt")}</button></div>
-      ${busy ? `<div class="progress"><i style="width:${Math.round((st.progress || 0.03) * 100)}%"></i></div>` : ""}
-      ${res ? this.resultHtml(res) : `<p class="hint">${t("Analyysi tunnistaa lisälyönnit EKG:stä (VES/SVES) ja laskee ne asennoittain, sekä sykkeen ja sykevälivaihtelun.")}</p>`}`;
-    $("#nv-run").onclick = async () => {
+    for (const tile of document.querySelectorAll(".results .an-wait")) {
+      tile.classList.toggle("wait", !busy); tile.classList.toggle("pend", busy);
+      $(".s", tile).textContent = busy ? t("analysoidaan") : t("analysoimatta");
+    }
+    const btn = $("#nv-run");
+    btn.disabled = !canRun;
+    btn.classList.toggle("primary", !res && canRun);
+    // "Analysoidaan…" is said once, on the status line: the button keeps its own name, disabled
+    $("span", btn).textContent = busy ? t("Analysoi") : res ? t("Analysoi uudelleen") : t("Analysoi nyt"); // the icon stays
+    btn.onclick = async () => {
+      btn.disabled = true; $("span", btn).textContent = t("Analysoi");
       await api(`/api/sessions/${encodeURIComponent(this.id)}/analyze`, { method: "POST" });
       this.pollAnalysis(true);
     };
-    if (res && res.hrv) this.drawHrv(res);
-    if (res) this.loadRespSummary();
+    // one status line only while there is no finished analysis (or it is out of date or failed)
+    const at = st.scheduled_at && st.scheduled_at !== "end" ? st.scheduled_at.replace(":", LANG === "fi" ? "." : ":") : null;
+    const when = st.state === "recording" || st.deferred === "recording" ? t("ajetaan, kun käynnissä oleva tallennus päättyy")
+      : st.scheduled_at === "end" ? t("ajetaan pian") : at ? t("ajetaan klo {0}", at) : t("aloita Analysoi nyt -painikkeesta");
+    const prog = Math.round((st.progress || 0.03) * 100);
+    const line = busy ? [`${t("Analysoidaan…")}<div class="progress"><i style="width:${prog}%"></i></div><span class="pct num">${prog} %</span>`, "busy"]
+      : st.state === "error" ? [esc(t("Analyysi epäonnistui: {0}", st.error || "")), "err"]
+      : !res ? [`${t("Analysoimatta")} · ${esc(when)}`, ""] : null;
+    const row = $("#nv-anstate");
+    row.hidden = !line;
+    if (busy && row.classList.contains("busy") && $(".progress i", row)) {
+      // update in place: rebuilding the bar on every poll would restart its sheen
+      $(".progress i", row).style.width = `${prog}%`;
+      $(".pct", row).textContent = `${prog} %`;
+    } else if (line) { row.className = `an-state ${line[1]}`; row.innerHTML = line[0]; }
+    const card = $("#nv-an");
+    card.hidden = !res;
+    if (res) {
+      const created = res.created_at ? Date.parse(res.created_at) : null;
+      card.innerHTML = `<div class="card-head"><span class="card-title">${t("Analyysi")}</span>
+          ${created ? `<span class="meta">${t("Analysoitu")} ${new Date(created).toLocaleDateString(LOCALE, { day: "numeric", month: "numeric" })} ${fmt.clock(created)}</span>` : ""}</div>
+        ${this.resultHtml(res)}`;
+      if (res.hrv) this.drawHrv(res);
+      this.loadRespSummary();
+    }
     if (busy) this.pollAnalysis(false);
   }
 
@@ -1547,6 +1952,7 @@ class RecordingView {
           ${fromEcg && ect.af_seconds != null ? `<div title="${t("Sopii eteisvärinään. Ei diagnoosi.")}"><div class="an-k">${t("Epäsäännöllinen rytmi")}</div><div class="an-big"><span class="num">${ect.af_seconds ? fmt.dur(ect.af_seconds) : "0"}</span></div></div>` : ""}
           <div class="hint" style="flex:1;min-width:240px">${fromEcg
             ? t("R-piikit EKG:stä: ennenaikainen lyönti, jota seuraa tauko. VES = leveä tai erimuotoinen QRS (todennäköisesti kammioperäinen), SVES = normaalimuotoinen. Selaa kohdat EKG-näkymän ‹ › -painikkeilla.")
+              + noiseNote(ect)
             : t("Ennenaikainen lyönti + kompensatorinen tauko vyön RR-väleistä. Analysoi uudelleen, niin tunnistus tehdään EKG:stä.")}</div>
         </div>
         <div>
@@ -1666,7 +2072,7 @@ class RecordingView {
             <button class="btn sm ghost-danger" data-del="${esc(r.id)}" title="${t("Poista merkintä")}">✕</button></td></tr>`).join("")}
       </table>
       <div class="hint">${t("Merkinnät näkyvät aikajanalla pystyviivoina. Lisälyönti etsitään 15 s ennen merkintää ja 2 s sen jälkeen.")}</div>`
-      : `<p class="hint">${t("Ei merkintöjä. Paina tallennuksen aikana Live-näkymän <b>Tunsin lisälyönnin</b> -painiketta, niin näet täällä, mitä EKG:ssä tapahtui sillä hetkellä.")}</p>`}`;
+      : `<p class="hint">${t("Ei merkintöjä. Paina tallennuksen aikana Live-näkymän <b>Merkitse oire</b> -painiketta, niin näet täällä, mitä EKG:ssä tapahtui sillä hetkellä.")}</p>`}`;
     el.querySelectorAll("[data-show]").forEach((b) => (b.onclick = () => {
       if (this.span > 30) this.setSpan(10);
       this.goto(+b.dataset.show - this.span * 0.7);
@@ -1746,7 +2152,7 @@ class RecordingView {
       if (!ok && start >= 0) { flushBand(start, i - 1); start = -1; }
     }
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, css("--hr-hi")); grad.addColorStop(0.5, css("--hr")); grad.addColorStop(1, css("--p-a"));
+    grad.addColorStop(0, css("--hr-hi")); grad.addColorStop(0.5, css("--hr")); grad.addColorStop(1, css("--hr"));
     ctx.strokeStyle = isEyesaver() ? css("--hr") : grad; ctx.lineWidth = 1.8; ctx.lineJoin = "round";
     ctx.beginPath(); open = false;
     for (let i = 0; i < N; i++) {
@@ -1785,17 +2191,17 @@ class RecordingView {
       const ranges = o.max.map((v, i) => (v == null ? null : v - o.min[i]));
       const sorted = ranges.filter((r) => r != null).sort((a, b) => a - b);
       const med = Math.max(200, sorted[sorted.length >> 1] || 1);
-      const groups = { "--ecg": [], "--fair": [], "--none": [] };
+      const groups = { trace: [], "--fair": [], "--none": [] };
       const classify = (o.end - o.start) / n >= 2; // buckets shorter than a couple of beats aren't comparable
       for (let i = 0; i < n; i++) {
         const r = ranges[i]; if (r == null) continue;
         const rel = r / med;
         const half = clamp(rel * 0.36, 0.04, 0.5) * h;
-        groups[!classify ? "--ecg" : rel > 2.2 ? "--fair" : rel < 0.25 ? "--none" : "--ecg"].push([((i + 0.5) / n) * w, half]);
+        groups[!classify ? "trace" : rel > 2.2 ? "--fair" : rel < 0.25 ? "--none" : "trace"].push([((i + 0.5) / n) * w, half]);
       }
       ctx.lineWidth = Math.max(1, w / n + 0.3);
       for (const [color, pts] of Object.entries(groups)) {
-        ctx.strokeStyle = css(color); ctx.globalAlpha = color === "--ecg" ? 0.62 : 0.95;
+        ctx.strokeStyle = css(color === "trace" ? "--ecg-trace" : color); ctx.globalAlpha = color === "trace" ? 0.5 : 0.95;
         ctx.beginPath();
         for (const [x, half] of pts) { ctx.moveTo(x, mid - half); ctx.lineTo(x, mid + half); }
         ctx.stroke();
@@ -1880,9 +2286,13 @@ class RecordingView {
   }
 
   drawEctopics(ctx, w, h) {
-    ctx.save(); ctx.fillStyle = css("--ecg");
+    // each mark in its beat class's colour: VES red, SVES yellow, unclassed (strap RR) in the text colour
+    ctx.save();
+    const fill = { ves: css("--ves"), sves: css("--sves") }, other = css("--text");
     for (const e of this.ectopics || []) {
       const x = this.X(e, w);
+      const info = this.ectKinds && this.ectKinds.get(e);
+      ctx.fillStyle = (info && fill[info.kind]) || other;
       ctx.beginPath(); ctx.moveTo(x - 3.5, 0); ctx.lineTo(x + 3.5, 0); ctx.lineTo(x, 6); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
@@ -2116,7 +2526,7 @@ class RecordingView {
       const x = Math.round((sy.t - start) * pxPerSec) + 0.5;
       ctx.save(); ctx.strokeStyle = css("--sym"); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(x, 18); ctx.lineTo(x, h); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = css("--sym"); ctx.font = "600 11px " + css("--font"); ctx.fillText("♥ " + t("tunsin"), x + 5, 14); ctx.restore();
+      ctx.fillStyle = css("--sym"); ctx.font = "600 11px " + css("--font"); ctx.fillText(t("oire"), x + 5, 14); ctx.restore();
     }
     if (!d) return;
     const color = css("--ecg-trace"), mark = css("--ves"), soft = isEyesaver() || css("--trace-glow") === "0";
@@ -2324,15 +2734,19 @@ const VW_SPANS = [5, 10, 30, 60, 300];
 const VW_FILTERS = [
   ["all", "Kaikki"], ["ves", "VES"], ["sves", "SVES"], ["group", "Parit ja sarjat"],
   ["rhythm", "Rytmi"], ["rate", "Syke ja tauot"], ["symptom", "Oireet"],
+  ["suggested", "Ehdotukset"], ["noise", "Pois jätetyt"],
 ];
-const VW_COLOR = { ves: "var(--ves)", sves: "var(--sves)", group: "var(--ves)", rhythm: "var(--p-d)", rate: "var(--hr)", symptom: "var(--sym)" };
+// why a detection is not counted (set aside by the noise filter or by hand)
+const ASIDE_WHY = { noise: "kohinaa viereisissä lyönneissä", lonely: "muoto ei toistu", belt: "vyö ei nähnyt lisälyöntiä", manual: "merkitty häiriöksi" };
+const VW_COLOR = { ves: "var(--ves)", sves: "var(--sves)", group: "var(--ves)", rhythm: "var(--hrv)", rate: "var(--hr)", symptom: "var(--sym)", noise: "var(--muted)" };
 const VW_KEYS = [
   ["Välilyönti", "Toista tai pysäytä"], ["← →", "Siirry taaksepäin tai eteenpäin"],
-  ["N / P", "Seuraava tai edellinen löydös"], ["#", "Siirry havaintoon numerolla"], ["V / S", "Seuraava VES tai SVES"],
+  ["↓ ↑ / N P", "Seuraava tai edellinen löydös"], ["#", "Siirry havaintoon numerolla"], ["V / S", "Seuraava VES tai SVES"],
   ["1–5", "Näkymän leveys 5 s – 5 min"], ["?", "Näytä tai piilota tämä ohje"],
+  ["H", "Keskiviivan havainto häiriöksi (uudelleen: poista merkintä)"], ["Y", "Keskiviivan havainto varmaksi"],
   ["C", "Mittain päälle tai pois (myös Shift + veto)"], ["D", "RR-välit pisteinä tai tiheyskarttana"], ["Esc", "Poista mittaus"],
   ["M", "Näytä tai piilota valikko"], ["E", "Silmäystävällinen tila päälle tai pois"],
-  ["Vedä", "Siirrä kohtaa koko yön kaistoilla"],
+  ["Vedä", "Siirrä kohtaa koko tallenteen kaistoilla"],
   ["RR-pisteet", "Jokainen lyönti on piste: korkeus = edeltävä RR-väli."],
 ];
 const PAUSE_MS = 2000; // pauses at least this long are listed as findings
@@ -2355,7 +2769,6 @@ class ViewerView extends RecordingView {
 
   async mount() {
     document.body.classList.add("viewer-mode");
-    document.documentElement.classList.toggle("eyesaver", ViewerView.eyesaverPref());
     ViewerView.setupTopbar();
     this.el.innerHTML = `<div class="hint">${t("Ladataan…")}</div>`;
     const W = Math.max(400, Math.min(2400, Math.round(this.el.clientWidth - 140)));
@@ -2366,7 +2779,7 @@ class ViewerView extends RecordingView {
         api("/api/sessions").catch(() => []),
       ]);
     } catch (e) {
-      this.el.innerHTML = `<a class="back" href="#/viewer">← ${t("Tarkastelu")}</a><div class="hint">${t("Tallennetta ei voitu ladata ({0}).", esc(e.message))}</div>`;
+      this.el.innerHTML = `<a class="back" href="#/recordings">← ${t("Tallenteet")}</a><div class="hint">${t("Tallennetta ei voitu ladata ({0}).", esc(e.message))}</div>`;
       return;
     }
     if (this.dead) return;
@@ -2391,6 +2804,7 @@ class ViewerView extends RecordingView {
           <span class="vw-sub">${live ? t("tallennus käynnissä") : fmt.dur(this.dur)} · ${esc(m.device?.name || "")}</span>
           <span class="spacer"></span>
           <span class="vw-hover num" id="nv-cursor"></span>
+          <button class="btn sm" id="vw-tpl-btn" aria-pressed="false" title="${t("Lyönnit ryhmiteltynä QRS-muodon mukaan. Uusi painallus palauttaa löydökset.")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13h3l2-7 3 13 3-9 2 3h7"/></svg>${t("Lyöntimuodot")}</button>
           <button class="btn sm" id="vw-eye" aria-pressed="${isEyesaver()}" title="${t("Silmäystävällinen tila pitkään katseluun: himmeämmät värit, ei hehkua, isompi teksti")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>${t("Silmäystävällinen")}</button>
           <button class="btn sm" id="vw-help-btn" aria-expanded="false" title="${t("Pikanäppäimet")} (?)">?</button>
           <button class="btn sm" id="vw-menu" aria-label="${t("Näytä valikko")}" title="${t("Näytä valikko")} (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -2413,12 +2827,9 @@ class ViewerView extends RecordingView {
           </section>
           <section class="card vw-find">
             <div class="vw-find-head">
-              <div class="vw-tabs" role="tablist">
-                <button role="tab" class="on" data-tab="list" aria-selected="true">${t("Löydökset")}</button>
-                <button role="tab" data-tab="tpl" aria-selected="false">${t("Lyöntimuodot")}</button>
-              </div>
               <div class="vw-chips" id="vw-chips"></div>
               <label class="vw-jump" title="${t("Kirjoita havainnon numero ja paina Enter")}">#<input id="vw-jump" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="${t("Siirry havaintoon numero")}"></label></div>
+            <div class="vw-sugg" id="vw-sugg" hidden></div>
             <div class="vw-list" id="vw-list"><div class="hint">${t("Ladataan…")}</div></div>
             <div class="vw-tpl" id="vw-tpl" hidden></div>
           </section>
@@ -2429,7 +2840,7 @@ class ViewerView extends RecordingView {
           <div class="track hr"><span class="lbl">${t("Syke")}</span><canvas id="nv-hr"></canvas></div>
           <div class="track resp"><span class="lbl">${t("Hengitys")}</span><canvas id="vw-resp" title="${t("Hengitystiheys minuutin jaksoissa. Haalea = vain yksi lähde. Aukko = ei luotettavaa arviota.")}"></canvas></div>
           <div class="track rr"><span class="lbl">${t("RR-välit")}<button class="vw-rrmode" id="vw-rrmode" title="${t("Pisteet tai tiheyskartta")} (D)"></button></span><canvas id="vw-rr"></canvas></div>
-          <div class="track axis"><span class="lbl">${t("Koko yö")}</span><canvas id="nv-axis"></canvas></div>
+          <div class="track axis"><span class="lbl">${t("Koko tallenne")}</span><canvas id="nv-axis"></canvas></div>
           <div class="track mid l1"><span class="lbl">10 min</span><canvas id="vw-mid" title="${t("Vedä siirtääksesi.")}"></canvas></div>
           <div class="track mid l2"><span class="lbl">2 min</span><canvas id="vw-ctx" title="${t("Vedä siirtääksesi.")}"></canvas></div>
           <canvas id="nv-ov" hidden></canvas>
@@ -2440,10 +2851,12 @@ class ViewerView extends RecordingView {
             <span class="card-title">${t("EKG")}</span>
             <span class="num" id="nv-dt"></span>
             <span class="meta" id="nv-dmeta"></span>
+            <div class="vw-mark" id="vw-mark" hidden></div>
             <button class="btn sm vw-cal-btn" id="vw-cal" aria-pressed="false" title="${t("Mittain: vedä EKG:n päällä mitataksesi välin (myös Shift + veto). Esc poistaa.")} (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 4v16M19 4v16M5 12h14M8 9l-3 3 3 3M16 9l3 3-3 3"/></svg>${t("Mittain")}</button>
             <div class="seg vw-gain" id="vw-gain" title="${t("Vahvistus")}">${[0.5, 1, 2].map((g) => `<button data-gain="${g}" class="${g === 1 ? "on" : ""}">${10 * g}</button>`).join("")}<span class="vw-gain-u">mm/mV</span></div>
           </div>
-          <div class="vw-ecg-wrap"><canvas id="nv-detail"></canvas></div>
+          <div class="vw-ecg-wrap"><canvas id="nv-detail"></canvas>
+            <span class="vw-centre-t num" id="vw-centre-t" aria-hidden="true"></span></div>
           <div class="foot">
             <button class="btn sm" id="nv-prev" title="${t("Taaksepäin")} (←)">‹</button>
             <button class="btn sm" id="nv-next" title="${t("Eteenpäin")} (→)">›</button>
@@ -2536,7 +2949,6 @@ class ViewerView extends RecordingView {
   unmount() {
     super.unmount();
     document.body.classList.remove("viewer-mode", "topbar-open");
-    document.documentElement.classList.remove("eyesaver");
     if (this.fig) { this.fig.dispose(); this.fig = null; }
   }
 
@@ -2545,13 +2957,8 @@ class ViewerView extends RecordingView {
     if (this.tpl && this.findTab === "tpl") this.renderTemplates();
   }
 
-  static eyesaverPref() {
-    try { return localStorage.getItem("openholter.eyesaver") === "1"; } catch { return false; }
-  }
-
   setEyesaver(on) {
-    document.documentElement.classList.toggle("eyesaver", on);
-    try { localStorage.setItem("openholter.eyesaver", on ? "1" : "0"); } catch { /* private mode: not remembered */ }
+    Eyesaver.set(on);
     $("#vw-eye").setAttribute("aria-pressed", String(on));
     this.rrCache = null;
     this.drawTimeline(); this.drawOverview(); this.drawDetail();
@@ -2606,6 +3013,7 @@ class ViewerView extends RecordingView {
   }
 
   setBeats(ms) {
+    this.beatsMs = ms; // kept for redrawing the labels after a hand mark
     const n = ms.length, b = new Float64Array(n);
     for (let i = 0; i < n; i++) b[i] = ms[i] / 1000;
     this.beats = b;
@@ -2617,6 +3025,12 @@ class ViewerView extends RecordingView {
       if (i < n && Math.abs(b[i] - dt.t) < 0.01) { kind[i] = dt.kind === "sves" ? 2 : 1; this.beatDet.set(i, dt); }
     }
     this.beatKind = kind;
+    this.beatMarked = new Set(); // beats marked as noise by hand: "×" under the ECG
+    for (const e of (this.ect && this.ect.set_aside) || []) {
+      if (e.reason !== "manual") continue;
+      const i = bsearch(b, e.t - 0.004);
+      if (i < n && Math.abs(b[i] - e.t) < 0.01) this.beatMarked.add(i);
+    }
     // RR before each beat (ms); NaN across data gaps or when implausible
     const rr = new Float64Array(n).fill(NaN);
     const gaps = this.d.gaps || [];
@@ -2678,14 +3092,24 @@ class ViewerView extends RecordingView {
     for (const d of ect.details || []) {
       const k = d.kind === "sves" ? "sves" : "ves";
       if (d.run) continue; // shown as part of its run
+      const tags = d.mark === "suggested" ? ["suggested"] : [];
       if (d.couplet) {
         if (d.t - lastPair < 2.5) continue; // second beat of the pair
         lastPair = d.t;
-        items.push({ t: d.t, tags: ["group", k], c: k, label: t("Pari"), sub: kindName(d.kind) });
+        items.push({ t: d.t, tags: ["group", k, ...tags], c: k, label: t("Pari"), sub: kindName(d.kind), st: markState(d), det: d });
         continue;
       }
-      items.push({ t: d.t, tags: [k], c: k, label: kindName(d.kind),
-        sub: d.premature === false ? t("muodon perusteella") : "" });
+      items.push({ t: d.t, tags: [k, ...tags], c: k, label: kindName(d.kind),
+        sub: d.premature === false ? t("muodon perusteella") : "", st: markState(d), det: d });
+    }
+    for (const e of ect.set_aside || []) {
+      if (e.reason === "manual") { // marked as noise by hand: stays in place with its number, not counted
+        const k = e.kind === "sves" ? "sves" : "ves";
+        items.push({ t: e.t, tags: [k, "noise"], c: "noise", label: kindName(e.kind), marked: true, det: e, sub: "", st: "noise" });
+        continue;
+      }
+      items.push({ t: e.t, tags: ["noise"], c: "noise", label: t("Pois jätetty"), aside: true, det: e,
+        sub: `${kindName(e.kind)} · ${t(ASIDE_WHY[e.reason] || "kohinaa")}` });
     }
     if (this.hrMax) items.push({ t: this.hrMax.t, tags: ["rate"], c: "rate", label: t("Suurin syke"), sub: `${Math.round(this.hrMax.v)} bpm` });
     if (this.hrMin) items.push({ t: this.hrMin.t, tags: ["rate"], c: "rate", label: t("Pienin syke"), sub: `${Math.round(this.hrMin.v)} bpm` });
@@ -2693,14 +3117,17 @@ class ViewerView extends RecordingView {
       items.push({ t: p.t, tags: ["rate"], c: "rate", label: t("Tauko"), sub: `${dec(p.v / 1000, 1)} s` });
     }
     items.sort((a, b) => a.t - b.t);
-    items.forEach((x, i) => { x.n = i + 1; }); // fixed numbers in time order: the same with any filter
+    let n = 0; // fixed numbers in time order, the same with any filter; set-aside ones are not counted
+    items.forEach((x) => { x.n = x.aside ? null : ++n; });
     this.allItems = items;
+    this.numbered = n;
   }
 
   renderChips() {
     const el = $("#vw-chips"); if (!el) return;
     this.buildItems();
-    const n = (f) => (f === "all" ? this.allItems.length : this.allItems.filter((x) => x.tags.includes(f)).length);
+    // counts match the analysis: a beat marked as noise is listed but not counted (except under "Left out")
+    const n = (f) => (f === "all" ? this.numbered : this.allItems.filter((x) => x.tags.includes(f) && (f === "noise" || !x.marked)).length);
     el.innerHTML = VW_FILTERS.map(([f, label]) => {
       const c = n(f);
       return c || f === "all" || f === this.filter
@@ -2717,22 +3144,25 @@ class ViewerView extends RecordingView {
   renderFindings() {
     const el = $("#vw-list"); if (!el) return;
     this.renderChips();
-    this.items = this.filter === "all" ? this.allItems : this.allItems.filter((x) => x.tags.includes(this.filter));
+    this.items = this.filter === "all" ? this.allItems.filter((x) => !x.aside) : this.allItems.filter((x) => x.tags.includes(this.filter));
     if (!this.ect) {
       el.innerHTML = `<div class="hint">${t("Tallennetta ei ole vielä analysoitu. Analyysi tehdään tallennenäkymästä tai päivittäisen ajon yhteydessä.")}</div>`;
       return;
     }
     el.innerHTML = this.items.length
-      ? this.items.map((x, i) => `<button class="vw-item" data-i="${i}">
-          <span class="vw-n num">#${x.n}</span>
+      ? this.items.map((x, i) => `<button class="vw-item${x.aside ? " aside" : ""}${x.marked ? " marked" : ""}${x.tags.includes("suggested") ? " sugg" : ""}" data-i="${i}">
+          <span class="vw-n num">${x.n ? "#" + x.n : "–"}</span>
           <span class="num">${fmt.clockSec(this.t0 + x.t * 1000)}</span>
           <i style="background:${VW_COLOR[x.c]}"></i>
-          <span class="vw-item-l">${esc(x.label)}</span><span class="vw-item-s">${esc(x.sub)}</span></button>`).join("")
+          <span class="vw-item-l">${esc(x.label)}</span><span class="vw-item-s">${esc(x.sub)}</span>
+          <span class="vw-st ${x.st || ""}"${x.st && VW_STATE[x.st][1] ? ` title="${esc(t(VW_STATE[x.st][1]))}"` : ""}>${x.st ? `<span>${esc(t(VW_STATE[x.st][0]))}</span>` : ""}</span>
+          <span class="vw-belt">${x.det && x.det.belt === "confirms" ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${esc(t("Vyön oma sykemittaus vahvistaa lyönnin"))}"><title>${esc(t("Vyön oma sykemittaus vahvistaa lyönnin"))}</title><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>` : ""}</span></button>`).join("")
       : `<div class="hint">${t("Ei löydöksiä tällä suodattimella.")}</div>`;
     el.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => this.gotoItem(+b.dataset.i)));
     this.curItem = -1;
     this.markItem();
     this.updateEctopicCount();
+    this.renderMarkBar();
     const nav = $("#nv-enav"); if (nav) nav.hidden = !this.allItems.length;
   }
 
@@ -2741,6 +3171,7 @@ class ViewerView extends RecordingView {
     const x = (this.allItems || []).find((it) => it.n === n);
     if (!x) { toast(t("Havaintoa #{0} ei ole. Numerot ovat 1–{1}.", n, (this.allItems || []).length)); return; }
     if (!x.tags.includes(this.filter) && this.filter !== "all") this.setFilter("all");
+    else if (this.filter === "all" && !this.items.includes(x)) this.setFilter("all");
     this.gotoItem(this.items.indexOf(x));
   }
 
@@ -2749,8 +3180,8 @@ class ViewerView extends RecordingView {
 
   updateEctopicCount() {
     const el = $("#nv-ecount"); if (!el) return;
-    const all = this.allItems || [], x = this.curItem >= 0 ? this.items[this.curItem] : null;
-    el.textContent = x ? t("Havainto #{0}/{1}", x.n, all.length) : t("Havainnot {0}", all.length);
+    const x = this.curItem >= 0 ? this.items[this.curItem] : null, total = this.numbered || 0;
+    el.textContent = x ? (x.n ? t("Havainto #{0}/{1}", x.n, total) : t("Pois jätetty")) : t("Havainnot {0}", total);
   }
 
   gotoItem(i) {
@@ -2787,10 +3218,91 @@ class ViewerView extends RecordingView {
     el.querySelector(".vw-item.on")?.classList.remove("on");
     this.curItem = best;
     this.updateEctopicCount();
+    this.renderMarkBar();
     if (best >= 0) {
       const b = el.querySelector(`[data-i="${best}"]`);
       if (b) { b.classList.add("on"); b.scrollIntoView({ block: "nearest" }); }
     }
+  }
+
+  // ---------------------------------------------------------------- hand marks on extra beats
+
+  // the detection on the centre line (a counted or a set-aside extra beat), if any
+  markTarget() {
+    const x = this.curItem >= 0 ? this.items[this.curItem] : null;
+    return x && x.det ? x : null;
+  }
+
+  // marking of the centre-line beat sits in the ECG header; the suggestions row (about the list)
+  // stays in the findings card above the list, only while there are suggestions
+  renderMarkBar() {
+    const el = $("#vw-mark"), sg = $("#vw-sugg"); if (!el) return;
+    const x = this.markTarget(), ect = this.ect || {};
+    if (x) {
+      const d = x.det, m = d.mark || (d.reason === "manual" ? "noise" : "");
+      el.innerHTML = `<span class="vw-mark-l num">${x.n ? "#" + x.n : t("Pois jätetty")} · ${fmt.clockSec(this.t0 + d.t * 1000)}</span>
+        <div class="seg" role="group" aria-label="${t("Merkintä")}">
+          <button class="${m === "noise" ? "on" : ""}" data-mk="noise" aria-pressed="${m === "noise"}" title="${t("Ei lisälyönti vaan häiriö: ei lasketa lukuihin")} (H)">${t("Häiriö")}</button>
+          <button class="${m === "sure" ? "on" : ""}" data-mk="sure" aria-pressed="${m === "sure"}" title="${x.aside ? t("Lisälyönti: palautetaan lukuihin") : t("Tarkistettu lisälyönti")} (Y)">${t("Varma")}</button>
+        </div>
+        <button class="btn sm" data-mk="similar" title="${t("Etsi samanmuotoiset havainnot ja merkitse ne ehdotuksiksi")}">${t("Merkitse samankaltaiset")}</button>`;
+    }
+    el.hidden = !x;
+    const sugg = (ect.details || []).filter((y) => y.mark === "suggested").length;
+    if (sg) {
+      sg.innerHTML = sugg ? `<span>${t("{0} ehdotusta häiriöksi", sugg)}</span>
+        <button class="btn sm" data-mk="accept">${t("Hyväksy")}</button>
+        <button class="btn sm" data-mk="reject">${t("Hylkää")}</button>` : "";
+      sg.hidden = !sugg || this.findTab === "tpl";
+    }
+    for (const box of [el, sg]) box && box.querySelectorAll("[data-mk]").forEach((b) => (b.onclick = () => this.markAction(b.dataset.mk)));
+  }
+
+  async markAction(what) {
+    const id = encodeURIComponent(this.id), x = this.markTarget();
+    let advance = false; // a new Häiriö/Varma verdict moves on to the next finding, so a list goes quickly
+    try {
+      if (what === "accept" || what === "reject") {
+        await api(`/api/sessions/${id}/marks/suggestions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accept: what === "accept" }) });
+        toast(what === "accept" ? t("Ehdotukset merkittiin häiriöiksi.") : t("Ehdotukset hylättiin."));
+      } else if (!x) {
+        return;
+      } else if (what === "similar") {
+        const r = await api(`/api/sessions/${id}/marks/similar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: x.det.t }) });
+        toast(r.suggested ? t("{0} samankaltaista merkittiin ehdotuksiksi. Hyväksy tai hylkää ne listan alta.", r.suggested)
+          : r.found ? t("Samankaltaiset on jo merkitty.") : t("Samankaltaisia havaintoja ei löytynyt."));
+      } else {
+        const cur = x.det.mark || (x.det.reason === "manual" ? "noise" : "");
+        await api(`/api/sessions/${id}/marks`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: x.det.t, mark: cur === what ? null : what }) });
+        advance = cur !== what; // taking a mark back (same button again) stays put, so it can be corrected
+      }
+    } catch (e) {
+      toast(t("Merkintä epäonnistui: {0}", e.message));
+      return;
+    }
+    await this.refreshAnalysis();
+    if (advance) {
+      const i = this.items.findIndex((y) => y.t > x.t + 0.3);
+      if (i >= 0) this.gotoItem(i); else toast(t("Tämä oli listan viimeinen havainto."));
+    }
+    if (what === "similar" && (this.ect.details || []).some((d) => d.mark === "suggested")) this.setFilter("suggested");
+  }
+
+  // marks change the counts on the server: read the analysis again and redraw what depends on it
+  async refreshAnalysis() {
+    const a = await api(`/api/sessions/${encodeURIComponent(this.id)}/analysis`).catch(() => null);
+    if (!a || this.dead) return;
+    this.d.analysis = a;
+    const ectRes = a.result && (a.result.ectopy || a.result.ectopy_rr);
+    this.ect = ectRes || null;
+    this.ectopics = ectRes ? ectRes.events.slice().sort((p, q) => p - q) : [];
+    this.ectKinds = new Map((ectRes && ectRes.details || []).map((y) => [y.t, y]));
+    if (this.beatsMs) this.setBeats(this.beatsMs);
+    this.renderFindings();
+    this.renderStats();
+    this.drawTimeline();
+    this.drawOverview();
+    this.drawDetail();
   }
 
   // ---------------------------------------------------------------- panels
@@ -2812,7 +3324,7 @@ class ViewerView extends RecordingView {
       if (!isNaN(this.rr[i])) rrv = `${Math.round(this.rr[i])}<small>ms</small>`;
       const k = this.beatKind[i];
       const det = k ? this.beatDet.get(i) : null;
-      beat = k === 1 ? "VES" : k === 2 ? "SVES" : t("normaali");
+      beat = this.beatMarked && this.beatMarked.has(i) ? t("häiriö") : k === 1 ? "VES" : k === 2 ? "SVES" : t("normaali");
       if (det && det.run) beat += `<small>${t("sarja")}</small>`; else if (det && det.couplet) beat += `<small>${t("pari")}</small>`; // the qualifier small, so it fits
       beatCls = k === 1 ? "ves" : k === 2 ? "sves" : "";
       if (k && !isNaN(this.rr[i]) && vals.length >= 3) prem = `${Math.round((this.rr[i] / vals[vals.length >> 1]) * 100)}<small>%</small>`;
@@ -2825,7 +3337,7 @@ class ViewerView extends RecordingView {
     el.innerHTML = tile(t("Syke"), hr) + tile(t("RR-väli"), rrv) + tile(t("RR / tavallinen"), prem)
       + tile(t("Lyönti"), beat, beatCls)
       + tile(t("Hengitys"), br ? `${dec(br.rate, 0)}<small>/min</small>` : "–", br && br.quality !== "good" ? "faint" : "")
-      + tile(t("Oire"), sym ? "♥" : "–", sym ? "sym" : "");
+      + tile(t("Oire"), sym ? `<span class="sym-dot"></span>` : "–", sym ? "sym" : "");
     // posture
     let name = this.classes[Math.floor(clamp(c / this.dur, 0, 0.9999) * this.classes.length)] || null;
     let roll = null;
@@ -2855,30 +3367,32 @@ class ViewerView extends RecordingView {
     const el = $("#vw-stats"); if (!el) return;
     const ar = this.d.analysis && this.d.analysis.result, s = this.d.summary || {}, e = this.ect || {};
     const beats = e.method === "ecg" ? e.beats : null;
-    const pctTxt = (x) => (x == null ? "–" : `${dec(x * 100, x * 100 < 1 ? 2 : 1)}<small>%</small>`);
-    const tile = (k, v, sub, act = "") => {
-      const inner = `<span>${k}</span><b class="num">${v}</b><small>${sub || "&nbsp;"}</small>`;
+    const pctTxt = (x) => (x == null ? "–" : `${dec(x * 100, x * 100 < 1 ? 2 : 1)} %`);
+    const tile = (k, v, sub, act = "", ic = "") => {
+      const inner = `<span>${ic ? icon(ic) : ""}<em>${k}</em></span><b class="num">${v}</b><small>${sub || "&nbsp;"}</small>`;
       return act ? `<button class="vw-stat act" data-act="${act}">${inner}</button>` : `<div class="vw-stat">${inner}</div>`;
     };
     const hrv = ar && ar.hrv;
+    const before = [...el.querySelectorAll(".vw-stat b.num")].map((b) => b.textContent);
     el.innerHTML = [
       tile(t("Syke min / keski / max"),
         `${this.hrMin ? Math.round(this.hrMin.v) : s.hr_min ?? "–"} / ${s.hr_mean ? Math.round(s.hr_mean) : "–"} / ${this.hrMax ? Math.round(this.hrMax.v) : s.hr_max ?? "–"}`,
-        this.hrMax ? t("max klo {0}", fmt.clock(this.t0 + this.hrMax.t * 1000)) : "bpm", this.hrMax ? `goto:${this.hrMax.t}` : ""),
-      tile(t("Lyöntejä"), beats != null ? fmt.int(beats) : "–", e.method === "ecg" ? t("EKG:n R-piikit") : ""),
-      tile("VES", e.ves != null ? fmt.int(e.ves) : "–", beats ? pctTxt(e.ves / beats) + " " + t("lyönneistä") : "", e.ves ? "filter:ves" : ""),
-      tile("SVES", e.sves != null ? fmt.int(e.sves) : "–", beats ? pctTxt(e.sves / beats) + " " + t("lyönneistä") : "", e.sves ? "filter:sves" : ""),
-      tile(t("Parit / sarjat"), `${e.couplets ?? "–"} / ${(e.runs || []).length}`, t("vähintään 3 lisälyöntiä = sarja"), (e.couplets || (e.runs || []).length) ? "filter:group" : ""),
-      tile(t("Epäsäännöllinen rytmi"), e.af_seconds != null ? fmt.dur(e.af_seconds) : "–", t("{0} jaksoa", (e.af_episodes || []).length), (e.af_episodes || []).length ? "filter:rhythm" : ""),
-      tile(t("Pisin tauko"), this.longest ? `${dec(this.longest.v / 1000, 1)}<small>s</small>` : "–", this.longest ? t("klo {0}", fmt.clockSec(this.t0 + this.longest.t * 1000)) : "", this.longest ? `goto:${this.longest.t + this.longest.v / 2000}` : ""),
+        this.hrMax ? t("max klo {0}", fmt.clock(this.t0 + this.hrMax.t * 1000)) : "bpm", this.hrMax ? `goto:${this.hrMax.t}` : "", "heart"),
+      tile(t("Lyöntejä"), beats != null ? fmt.int(beats) : "–", e.method === "ecg" ? t("EKG:n R-piikit") : "", "", "hash"),
+      tile("VES", e.ves != null ? fmt.int(e.ves) : "–", beats ? pctTxt(e.ves / beats) + " " + t("lyönneistä") : "", e.ves ? "filter:ves" : "", "dot:--ves"),
+      tile("SVES", e.sves != null ? fmt.int(e.sves) : "–", beats ? pctTxt(e.sves / beats) + " " + t("lyönneistä") : "", e.sves ? "filter:sves" : "", "dot:--sves"),
+      tile(t("Parit / sarjat"), `${e.couplets ?? "–"} / ${(e.runs || []).length}`, t("vähintään 3 lisälyöntiä = sarja"), (e.couplets || (e.runs || []).length) ? "filter:group" : "", "layers"),
+      tile(t("Epäsäännöllinen rytmi"), e.af_seconds != null ? fmt.dur(e.af_seconds) : "–", t("{0} jaksoa", (e.af_episodes || []).length), (e.af_episodes || []).length ? "filter:rhythm" : "", "shuffle"),
+      tile(t("Pisin tauko"), this.longest ? `${dec(this.longest.v / 1000, 1)}<small>s</small>` : "–", this.longest ? t("klo {0}", fmt.clockSec(this.t0 + this.longest.t * 1000)) : "", this.longest ? `goto:${this.longest.t + this.longest.v / 2000}` : "", "hourglass"),
       (() => {
         const rs = this.resp && this.resp.summary;
         return tile(t("Hengitys"), rs && rs.median != null ? `${dec(rs.median, 0)}<small>/min</small>` : "–",
-          rs && rs.median != null ? t("{0}–{1} /min, arvio {2} %:lle", dec(rs.p10, 0), dec(rs.p90, 0), Math.round(rs.covered * 100)) : "");
+          rs && rs.median != null ? t("{0}–{1} /min, arvio {2} %:lle", dec(rs.p10, 0), dec(rs.p90, 0), Math.round(rs.covered * 100)) : "", "", "breath");
       })(),
-      tile("RMSSD", hrv && hrv.rmssd_median != null ? `${Math.round(hrv.rmssd_median)}<small>ms</small>` : "–", t("5 min mediaani")),
-      tile(t("Signaalin laatu"), s.quality_score != null ? `${fmt.pct(s.quality_score)}<small>%</small>` : "–", s.coverage != null ? t("tallennettu {0} %", fmt.pct(s.coverage, 1)) : ""),
+      tile("RMSSD", hrv && hrv.rmssd_median != null ? `${Math.round(hrv.rmssd_median)}<small>ms</small>` : "–", t("5 min mediaani"), "", "hrv"),
+      tile(t("Signaalin laatu"), s.quality_score != null ? `${fmt.pct(s.quality_score)}<small>%</small>` : "–", s.coverage != null ? t("tallennettu {0} %", fmt.pct(s.coverage, 1)) : "", "", "signal"),
     ].join("");
+    if (before.length) el.querySelectorAll(".vw-stat b.num").forEach((b, i) => { if (!b.querySelector("small")) rollDigits(b, before[i]); });
     el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => {
       const [k, v] = b.dataset.act.split(":");
       if (k === "filter") this.setFilter(v);
@@ -2915,6 +3429,22 @@ class ViewerView extends RecordingView {
 
   drawUnderCursor() { if ($("#vw-now")) this.annotateBeats(); }
 
+  // in the viewer the centre time sits on the grid's faded top edge, so it covers no beat labels
+  // (no posture circle here: the posture tile shows it)
+  drawCursor() {
+    const tEl = $("#vw-centre-t");
+    if (!tEl) { super.drawCursor(); return; }
+    const cv = $("#nv-detail");
+    const ctx = cv.getContext("2d"), w = cv.clientWidth, h = cv.clientHeight;
+    const x = Math.round(w / 2) + 0.5;
+    ctx.save();
+    ctx.strokeStyle = tint("--ink-rgb", ".5"); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(x, 26); ctx.lineTo(x, h); ctx.stroke();
+    ctx.restore();
+    const ms = this.t0 + (this.t + this.span / 2) * 1000;
+    tEl.textContent = `${fmt.clockSec(ms)}${LANG === "fi" ? "," : "."}${Math.floor((((ms % 1000) + 1000) % 1000) / 100)}`;
+  }
+
   // beat class under each beat and the RR interval (ms) between beats, Holter style, in a band
   // along the bottom edge (the posture circle keeps the middle)
   annotateBeats() {
@@ -2930,8 +3460,9 @@ class ViewerView extends RecordingView {
       const k = this.beatKind[i];
       if (x >= -10 && x <= w + 10) { // labels under the posture circle are simply covered by it
         ctx.font = `600 ${vwFont(11)}px ` + css("--mono");
-        ctx.fillStyle = k === 1 ? css("--ves") : k === 2 ? css("--sves") : css("--beat-n");
-        ctx.fillText(k === 1 ? "V" : k === 2 ? "S" : "N", x, y);
+        const marked = this.beatMarked && this.beatMarked.has(i);
+        ctx.fillStyle = marked ? css("--muted") : k === 1 ? css("--ves") : k === 2 ? css("--sves") : css("--beat-n");
+        ctx.fillText(marked ? "×" : k === 1 ? "V" : k === 2 ? "S" : "N", x, y);
       }
       if (i > 0 && !isNaN(this.rr[i])) {
         const xa = (b[i - 1] - this.t) * pps;
@@ -3091,16 +3622,16 @@ class ViewerView extends RecordingView {
     if (cd && cd.d.mode === "envelope") {
       const d = cd.d, n = d.min.length, bw = (d.end - d.start) / n, mid = h / 2, k = (h * 0.45) / cd.sc;
       const classify = bw >= 1; // a bucket shorter than a beat isn't comparable to its neighbours
-      const groups = { "--ecg": [], "--fair": [], "--none": [] };
+      const groups = { trace: [], "--fair": [], "--none": [] };
       const i0 = Math.max(0, Math.floor((a - d.start) / bw) - 1), i1 = Math.min(n - 1, Math.ceil((b - d.start) / bw) + 1);
       for (let i = i0; i <= i1; i++) {
         if (d.min[i] == null) continue;
         const rel = (d.max[i] - d.min[i]) / cd.med;
-        groups[!classify ? "--ecg" : rel > 2.2 ? "--fair" : rel < 0.25 ? "--none" : "--ecg"].push(i);
+        groups[!classify ? "trace" : rel > 2.2 ? "--fair" : rel < 0.25 ? "--none" : "trace"].push(i);
       }
       ctx.lineWidth = 1;
       for (const [color, idx] of Object.entries(groups)) {
-        ctx.strokeStyle = css(color === "--ecg" ? "--ecg-trace" : color); ctx.globalAlpha = color === "--ecg" ? 0.6 : 0.95;
+        ctx.strokeStyle = css(color === "trace" ? "--ecg-trace" : color); ctx.globalAlpha = color === "trace" ? 0.6 : 0.95;
         ctx.beginPath();
         for (const i of idx) {
           const x = X(d.start + (i + 0.5) * bw);
@@ -3157,10 +3688,9 @@ class ViewerView extends RecordingView {
 
   showTab(tab) {
     this.findTab = tab;
-    this.el.querySelectorAll(".vw-tabs [data-tab]").forEach((b) => {
-      const on = b.dataset.tab === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on));
-    });
+    $("#vw-tpl-btn")?.setAttribute("aria-pressed", String(tab === "tpl"));
     $("#vw-list").hidden = tab !== "list"; $("#vw-chips").hidden = tab !== "list";
+    this.renderMarkBar();
     this.el.querySelector(".vw-jump").hidden = tab !== "list";
     $("#vw-tpl").hidden = tab !== "tpl";
     if (tab === "tpl") this.loadTemplates();
@@ -3192,12 +3722,11 @@ class ViewerView extends RecordingView {
     this.tplPos = this.tplPos || {};
     el.innerHTML = `<div class="vw-tpl-grid">${groups.map((g, i) => `
       <div class="vw-tpl-card ${g.kind === "N" ? "ref" : ""}" data-g="${i}">
-        <canvas></canvas>
+        <div class="vw-tpl-fig"><canvas></canvas>
+          ${g.t.length ? `<button class="vw-tpl-step prev" data-d="-1" aria-label="${t("Edellinen")}" title="${t("Edellinen")}">‹</button>
+            <button class="vw-tpl-step next" data-d="1" aria-label="${t("Seuraava")}" title="${t("Seuraava")}">›</button>` : ""}</div>
         <div class="vw-tpl-l"><i style="background:${g.kind === "VES" ? "var(--ves)" : g.kind === "SVES" ? "var(--sves)" : g.kind === "N_odd" ? "var(--fair)" : "var(--muted)"}"></i>
-          <b>${esc(this.tplLabel(g))}</b><span class="num">${fmt.int(g.count)}</span></div>
-        ${g.t.length ? `<div class="vw-tpl-nav"><button class="btn sm" data-d="-1" aria-label="${t("Edellinen")}">‹</button>
-          <span class="num" data-pos>–/${g.t.length}</span><button class="btn sm" data-d="1" aria-label="${t("Seuraava")}">›</button></div>`
-          : `<div class="vw-tpl-ref">${t("vertailukohta")}</div>`}
+          <b>${esc(this.tplLabel(g))}</b><span class="num" ${g.t.length ? "data-pos" : ""} title="${g.t.length ? "" : t("vertailukohta")}">${this.tplPos[i] != null ? `${this.tplPos[i] + 1}/${g.t.length}` : fmt.int(g.count)}</span></div>
       </div>`).join("")}</div>
       <div class="hint vw-tpl-hint">${t("Paksu: keskiarvomuoto. Ohut: esimerkit. Katkoviiva: tavallinen lyönti. Ryhmittely ei muuta analyysia.")}</div>`;
     el.querySelectorAll(".vw-tpl-card").forEach((card) => {
@@ -3334,7 +3863,7 @@ class ViewerView extends RecordingView {
     };
     rrBtn.onclick = () => setRr(this.rrMode === "density" ? "dots" : "density");
     setRr(this.rrMode);
-    this.el.querySelectorAll(".vw-tabs [data-tab]").forEach((b) => (b.onclick = () => this.showTab(b.dataset.tab)));
+    $("#vw-tpl-btn").onclick = () => this.showTab(this.findTab === "tpl" ? "list" : "tpl");
     this.bindCaliper();
     $("#vw-cal").onclick = () => this.setCaliperMode(!this.calMode);
     this.el.querySelectorAll("#vw-gain [data-gain]").forEach((b) => (b.onclick = () => {
@@ -3385,8 +3914,8 @@ class ViewerView extends RecordingView {
     this.onKey = (ev) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
       const k = ev.key.toLowerCase();
-      if (k === "n") this.stepItem(1);
-      else if (k === "p") this.stepItem(-1);
+      if (k === "n" || k === "arrowdown") this.stepItem(1);
+      else if (k === "p" || k === "arrowup") this.stepItem(-1);
       else if (k === "v") this.stepKind("ves");
       else if (k === "s") this.stepKind("sves");
       else if (k === "?") toggleHelp();
@@ -3397,6 +3926,8 @@ class ViewerView extends RecordingView {
       else if (k === "escape" && (this.caliper || this.calMode)) { this.caliper = null; this.setCaliperMode(false); this.drawDetail(); }
       else if (k === "c") this.setCaliperMode(!this.calMode);
       else if (k === "d") rrBtn.click();
+      else if (k === "h") this.markAction("noise");
+      else if (k === "y") this.markAction("sure");
       else if (/^[1-5]$/.test(k)) { const sp = VW_SPANS[+k - 1]; if (sp > PLAY_MAX_SPAN) this.pause(); this.setSpan(sp); }
       else { base(ev); return; }
       ev.preventDefault();
@@ -3418,7 +3949,7 @@ const ViewerPicker = {
     try { list = await api("/api/sessions"); } catch (e) { view.innerHTML = `<div class="hint">${esc(e.message)}</div>`; return; }
     const rows = list.filter((x) => x.meta && x.meta.started_wall_ns).sort((a, b) => b.meta.started_wall_ns - a.meta.started_wall_ns);
     view.innerHTML = `
-      <div class="page-head fade-in"><div><h1>${t("Tarkastelu")}</h1>
+      <div class="page-head fade-in"><div><h1>${t("EKG:n tarkastelu")}</h1>
         <div class="sub">${t("Koko tallenne yhdellä näytöllä: löydökset, RR-välit, EKG ja asento. Valitse tallenne.")}</div></div></div>
       <section class="card fade-in vw-pick">
         ${rows.length ? rows.map((x) => {
@@ -3448,13 +3979,117 @@ async function downloadPdf(id, b) {
   b.disabled = false; b.innerHTML = label;
 }
 
-function stat(k, v, s) { return `<div class="card stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || "&nbsp;"}</div></div>`; }
+// a summary tile: its colour says which quantity it is (heart, hrv, breath, posture or system), never whether it is good
+// extra beats per hour are counted over the time with a clean enough signal when the noise filter is
+// on (noise is not time without extra beats); the report does the same
+// a detection's hand mark and the strap's view, after its own note in the findings list
+// the verdict column of a findings row: hand mark or suggestion (the strap's confirmation is its own column)
+function markState(d) {
+  if (d.mark === "sure") return d.restored ? "restored" : "sure";
+  if (d.mark === "suggested") return "sugg";
+  return null;
+}
+const VW_STATE = {
+  noise: ["häiriö", ""],
+  sure: ["varma", ""],
+  sugg: ["häiriö?", "Ehdotus: häiriö. Hyväksy tai hylkää yllä."],
+  restored: ["palautettu", "Palautettu häiriöstä"],
+};
 
+function rateHours(e, recorded) {
+  const clean = e && e.method === "ecg" && e.noise_filter && e.clean_s ? Math.min(e.clean_s, recorded) : recorded;
+  return Math.max(1e-6, clean / 3600);
+}
+
+// what the noise filter and the hand marks left out, for the analysis card
+function noiseNote(ect) {
+  if (!ect || ect.method !== "ecg") return "";
+  const aside = (ect.set_aside || ect.noise_events || []).filter((e) => e.reason !== "manual");
+  const man = ect.manual || {};
+  const parts = [];
+  if (ect.noise_filter && aside.length) parts.push(aside.length === 1 ? t("1 havainto jätettiin pois kohinan vuoksi.") : t("{0} havaintoa jätettiin pois kohinan vuoksi.", aside.length));
+  if (man.noise) parts.push(t("Käsin hylätty {0}.", man.noise));
+  if (man.sure) parts.push(t("Käsin palautettu {0}.", man.sure));
+  if (man.suggested) parts.push(t("{0} ehdotusta odottaa EKG:n tarkastelussa.", man.suggested));
+  if (ect.noise_filter === false) parts.push(t("Kohinasuodatus on pois päältä."));
+  if (ect.noise_filter && ect.clean_s && ect.judged_s && ect.clean_s < 0.85 * ect.judged_s)
+    parts.push(t("Tunnissa-luvut on laskettu {0} luotettavasta signaalista ({1} % ajasta).", fmt.dur(ect.clean_s), Math.round(100 * Math.min(1, ect.clean_s / ect.judged_s))));
+  return parts.length ? " " + parts.join(" ") : "";
+}
+
+function stat(k, v, s, kind = "system", ic = "", tip = "") { return `<div class="tile stat ${kind}"${tip ? ` title="${esc(tip)}"` : ""}><div class="k">${ic ? icon(ic) : ""}${k}</div><div class="v">${v}</div><div class="s">${s || "&nbsp;"}</div></div>`; }
+
+// Reviewed counts: the big number is always the best estimate (marks applied on the server); the bottom
+// line says how far it has been checked, and the automatic count is only in the tile's tooltip.
+function reviewSub(n, rv, all) {
+  const k = t("{0} kpl", fmt.int(n));
+  if (!rv) return k;
+  if (!n && !rv.auto && all && all !== rv) { // nothing of this kind to check: follow the whole recording
+    const done = all.unreviewed === 0 && all.auto + all.added > 0, any = all.auto - all.unreviewed + all.added > 0;
+    return done ? `${k} · ✓ ${t("tarkistettu")}` : any ? k : `${k} · ${t("automaattinen")}`;
+  }
+  const checked = n - rv.unreviewed + rv.noise > 0;
+  if (rv.unreviewed === 0 && checked) return `${k} · ✓ ${t("tarkistettu")}`;
+  return `${k} · ${checked ? t("{0} tarkistamatta", fmt.int(rv.unreviewed)) : t("automaattinen")}`;
+}
+function reviewTip(rv) {
+  if (!rv || !(rv.noise || rv.added)) return "";
+  return t("Automaattinen analyysi {0}", rv.auto) + (rv.noise ? ", " + t("häiriöksi merkitty {0}", rv.noise) : "")
+    + (rv.added ? ", " + t("lisätty käsin {0}", rv.added) : "") + ".";
+}
+
+// A number that changed rolls in digit by digit (the design system's `roll`): only the digits that differ
+// move, up when the value grows. Calm when the user asks for less motion.
+function rollDigits(el, before) {
+  const after = el.textContent;
+  if (before == null || before === after || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const up = parseFloat(after.replace(/\s/g, "").replace(",", ".")) > parseFloat(before.replace(/\s/g, "").replace(",", "."));
+  const same = before.length === after.length;
+  el.innerHTML = [...after].map((c, i) => (same && before[i] === c ? esc(c) : `<span class="roll-d">${esc(c)}</span>`)).join("");
+  el.querySelectorAll(".roll-d").forEach((s) => s.animate([{ transform: `translateY(${up ? 35 : -35}%)`, opacity: 0 }, { transform: "none", opacity: 1 }],
+    { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" }));
+}
+
+// what made the recording, for the recording page's meta line; the model and versions as a tooltip
+// (explains, say, the phone's reconnections)
+// " (arvio)" after clock times when the recorder's clock was not set: the times may be off,
+// the durations and times within the recording are still right
+function clockNote(r) {
+  return r && r.clock_set === false
+    ? ` <span title="${esc(t("Laitteen kelloa ei ollut asetettu, joten kellonajat ovat arvioita. Kesto on oikein."))}">(${t("arvio")})</span>`
+    : "";
+}
+
+// " · Demo" for a recording of simulated ECG: the phone's demo strap ("demo") or this app's
+// simulator ("simulated"), so it is never taken for a real measurement
+function demoNote(m) {
+  const a = m && m.device && m.device.address;
+  return a === "demo" || a === "simulated"
+    ? ` · <span title="${esc(t("Simuloitu EKG, ei oikea mittaus."))}">${t("Demo")}</span>`
+    : "";
+}
+
+function recordedOn(r) {
+  if (!r || !r.kind) return "";
+  const txt = { ios: t("tallennettu iPhonella"), esp32: t("tallennettu laitteella"), desktop: t("tallennettu tällä koneella") }[r.kind];
+  if (!txt) return "";
+  const tip = [r.hardware, r.os, r.app_version && `OpenHolter ${r.app_version}`].filter(Boolean).join(" · ");
+  return ` · <span${tip ? ` title="${esc(tip)}"` : ""}>${txt}</span>`;
+}
+
+// why a recording ended, in the app's language; a reason it does not know (another recorder's own)
+// is shown as it is
 function endReason(r) {
-  if (r === "manual stop") return t("pysäytetty käsin");
-  if (/strap not seen/.test(r)) return t("vyö poistettu");
+  if (r == null || r === "") return "";
+  r = String(r);
+  if (r === "manual stop" || r === "user") return t("pysäytetty käsin");
+  const seen = /strap not seen(?: for ([\d.]+) min)?/.exec(r);
+  if (seen) return seen[1] ? t("vyötä ei nähty {0} min", dec(+seen[1], 0)) : t("vyötä ei nähty");
   if (/no skin contact/.test(r)) return t("vyö riisuttu");
   if (/interrupted/.test(r)) return t("sovellus pysähtyi");
+  if (r === "write error") return t("kirjoitusvirhe");
+  if (r === "storage full") return t("muisti täynnä");
+  if (r === "battery empty") return t("laitteen akku loppui");
   return r;
 }
 
@@ -3471,7 +4106,7 @@ const METHODS_HTML = `
     <ul>
       <li><b>Polar H10</b> -sykevyö: yksikytkentäinen EKG 130 Hz:llä mikrovoltteina, kiihtyvyysanturi 50 Hz:llä (±4 G, milli-G) ja vyön itse laskemat RR-välit 1/1024 s:n tarkkuudella (Bluetoothin Heart Rate -palvelu).</li>
       <li><b>EKG:n kaista</b> on Polarin mukaan 0,7–40 Hz. Näin korkea ylipäästö vääristää ST-tasoa (diagnostisessa EKG:ssä raja on 0,05 Hz), joten <b>ST-nousua tai -laskua ei voi arvioida</b> vyön EKG:stä, eikä OpenHolter analysoi sitä. Lyöntien tunnistukseen suodatus ei vaikuta.</li>
-      <li><b>Ajoitus:</b> vyön näytteenottotaajuus on Polarin mukaan 130 Hz ± 2 %, joten todellinen taajuus mitataan vyön aikaleimoista. Vyön kellon ryömintä tietokoneen kelloon nähden korjataan jokaiselle yhteysjaksolle erikseen, joten kellonajat pysyvät yön yli sekunnin tarkkuudella.</li>
+      <li><b>Ajoitus:</b> vyön näytteenottotaajuus on Polarin mukaan 130 Hz ± 2 %, joten todellinen taajuus mitataan vyön aikaleimoista. Vyön kellon ryömintä tietokoneen kelloon nähden korjataan jokaiselle yhteysjaksolle erikseen, joten kellonajat pysyvät sekunnin tarkkuudella koko tallenteen ajan.</li>
       <li>Yhteys Bluetooth LE:llä Polarin <i>Polar Measurement Data</i> (PMD) -protokollalla. Raa'at Bluetooth-viestit tallennetaan sellaisinaan, joten analyysin voi myöhemmin ajaa uudelleen paremmilla menetelmillä.</li>
       <li><b>Ajoitus:</b> näytteiden välit otetaan vyön omasta kellosta (noin 130,0x Hz). Kellonaika sovitetaan siihen yhteysjaksoittain lineaarisella ajelmakorjauksella, jota ankkuroivat nopeimmin perille tulleet kehykset (Bluetoothin viive on aina positiivinen).</li>
     </ul>
@@ -3492,8 +4127,11 @@ const METHODS_HTML = `
       <li><b>Muoto:</b> lyöntiä verrataan ympäröivien normaalien lyöntien mediaanimalliin (QRS-ikkuna −80…+120 ms). Jos korrelaatio on alle 0,85 tai QRS on vähintään 40 ms mallia leveämpi → <b>VES</b> (todennäköisesti kammioperäinen), muuten <b>SVES</b> (todennäköisesti eteisperäinen). 130 Hz:llä yksi näyte on 7,7 ms, joten leveys on karkea arvio. Lisäksi jokaista lyöntiä verrataan malliin: selvästi poikkeava, leveä tai suuri QRS on <b>VES</b>, vaikka lyönti ei tulisi etuajassa (korrelaatio alle 0,70 parhaallakin ±40 ms:n siirrolla, naapurilyönnit malliin sopivia).</li>
       <li>Viitearvo on peräkkäisten välien parikeskiarvon ((RR<sub>i</sub> + RR<sub>i+1</sub>) / 2) liukuva mediaani 31 lyönnin yli. Täysi kompensatorinen tauko ei muuta parikeskiarvoa, joten viite pysyy oikeana myös bigeminiassa. Pitkissä sarjoissa käytetään edeltävien lyöntien viitearvoa, jottei takykardia vedä omaa viitettään alas.</li>
       <li><b>Epäsäännöllinen rytmi:</b> jos sykevälit vaihtelevat kuviottomasti (31 välin ikkunan mediaani yli 5 %) eikä ennen QRS:ää näy toistuvaa P-aaltoa vähintään 30 s:n aikana, jakso raportoidaan epäsäännöllisenä rytminä, joka sopii eteisvärinään. Tämä ei ole diagnoosi. Jakson aikana SVES-merkintöjä ei tehdä. Bigeminia ja trigeminia eivät laukaise tätä, koska niissä kuvio toistuu.</li>
+      <li><b>Kohina (versio 8):</b> lisälyönti on yksittäinen poikkeava lyönti puhtaiden lyöntien välissä, kun taas kohina kestää sekunteja ja vääristää myös viereiset lyönnit. Havainto jätetään siksi pois, jos jommankumman naapurilyönnin ympärillä (±0,6 s, enintään puoli lyöntiväliä) on vähintään kuusi terävää piikkiä, jotka ovat yli puolet tavallisen QRS:n korkeudesta. Pelkän muodon perusteella löydetty VES (ei ennenaikainen) hyväksytään lisäksi vain, jos tallenteessa on toinen samanmuotoinen VES (korrelaatio vähintään 0,85): sama kammiopesäke toistaa muotonsa, kohina ei. Kolmanneksi ennenaikainen lyönti jätetään pois, jos vyön oma lyöntitunnistin ei nähnyt sitä: sen RR-välit pysyivät tasaisina koko 7 sekunnin ajan. Oikea ennenaikainen lyönti näkyisi vyölle joko lyhyenä välinä tai, jos vyö ohittaisi sen, kaksinkertaisena välinä. Jos vyö näki saman lyhyen välin ja tauon, havainnon kohdalla on ✓-merkki. Pois jätetyt havainnot näkyvät EKG:n tarkastelussa omana ryhmänään syineen, ja suodatuksen voi kytkeä pois Asetuksista. Lisälyöntien tuntiluku lasketaan ajasta, jolloin signaali oli riittävän puhdas lisälyöntien arvioimiseen, koska kohinainen aika ei ole aikaa ilman lisälyöntejä. Mitattuna kohina vähensi väärien VES-havaintojen osuutta, mutta oikeita VES-lyöntejä menetettiin 2–5 prosenttiyksikköä ja voimakkaassa lihasjännityskohinassa enemmän (tarkemmin Validointi-kohdassa).</li>
+      <li><b>Käsin merkitseminen:</b> EKG:n tarkastelussa keskiviivan havainnon voi merkitä häiriöksi (H), jolloin sitä ei lasketa lukuihin, tai varmaksi (Y), mikä palauttaa myös suodattimen pois jättämän havainnon. Merkitse samankaltaiset -toiminto etsii samanmuotoiset havainnot (QRS-alueen korrelaatio vähintään 0,9) ja merkitsee ne ehdotuksiksi, jotka voi hyväksyä tai hylätä yhdellä kertaa. Merkinnät tallentuvat tallenteen kansioon omaan tiedostoonsa, säilyvät uudelleenanalyysissä, ja PDF-raportti kertoo käsin hylättyjen ja palautettujen määrän.</li>
       <li><b>Bigeminiajakso:</b> vähintään kolme ennenaikaista lyöntiä joka toisena lyöntinä.</li>
       <li>Asennoittain lisälyöntien osuus lasketaan kussakin asennossa tapahtuneista lyönneistä, ja määrä tunnissa suhteutetaan asennossa vietettyyn aikaan.</li>
+      <li id="ves-viite"><b>Viitearvo:</b> vuorokauden Holter-mittauksissa yli 10 %:n VES-osuutta kaikista lyönneistä pidetään runsaana, ja se on syy näyttää tallenne lääkärille. OpenHolter näyttää tämän huomautuksen VES / h -ruudussa vain, kun tallennetta on vähintään 20 tuntia. Lyhyt tallenne ei kerro koko vuorokaudesta, koska lisälyöntien määrä vaihtelee vuorokauden mittaan. SVES-lyönneille ei ole vastaavaa yksinkertaista prosenttirajaa. Tämä ei ole diagnoosi, eikä pieni osuus sulje pois sydänsairautta.</li>
       <li><b>Rajoitukset:</b> yksikytkentäinen rintakehä-EKG ei näe kaikkia muotoeroja, joten VES/SVES-jako on suuntaa antava. Osa VES-lyönneistä jää löytymättä, ja osa merkinnöistä on vääriä: tulos vaihtelee paljon aineistoittain. SVES-kokonaismäärä on epäluotettava, ja yksi virhe voi hylätä koko sarjan. Eteisvärinää jää löytymättä, varsinkin kun kammiovaste on tasainen. P-aallon raja on tarkistettu vain Holter-kytkennöillä, ei H10:llä. Katso <a href="#/about/validointi">Validointi</a>. Jos EKG:tä ei ole, käytetään varalla vyön RR-välejä.</li>
     </ul>
   </details>
@@ -3541,7 +4179,8 @@ const METHODS_HTML = `
   <details id="asento"><summary>Kehon asento</summary>
     <ul>
       <li>Asento päätellään painovoimavektorin suunnasta kiihtyvyysanturin sekuntikeskiarvoista.</li>
-      <li><b>Kalibrointi:</b> mitataan suunta selällään ja vasemmalla kyljellä (valinnaisesti myös oikealla kyljellä ja vatsallaan). Kehon pituusakseli on näiden ristitulo. Asento määräytyy pituusakselin ympäri lasketun kiertokulman mukaan lähimmästä kalibroidusta asennosta.</li>
+      <li><b>Vakioakselit:</b> ilman kalibrointia asento lasketaan vyön omista akseleista horisontin suhteen. H10 kiinnittyy vyöhön aina samoin päin, joten selällään painovoima osoittaa anturin z-akselin suuntaan, vasemmalla kyljellä y-akselin suuntaan ja pystyssä x-akselia pitkin. Jos vyö on puettu ylösalaisin, se tunnistetaan pystyasennon aikana, ja kyljet vaihdetaan.</li>
+      <li><b>Kalibrointi (valinnainen):</b> tarkentaa asentoa, jos vyö istuu kallellaan. Mitataan suunta selällään ja vasemmalla kyljellä (valinnaisesti myös oikealla kyljellä ja vatsallaan). Kehon pituusakseli on näiden ristitulo. Asento määräytyy pituusakselin ympäri lasketun kiertokulman mukaan lähimmästä kalibroidusta asennosta.</li>
       <li><b>Pystyssä</b>, kun pituusakselin suuntainen komponentti on yli 0,7 g (noin 45°). <b>Kääntyminen</b> (liike), kun suunta muuttuu yli 15° sekunnissa tai kiihtyvyyden suuruuden hajonta on yli 60 mG. Alle 30 s:n asentojaksot yhdistetään viereisiin.</li>
       <li>Jälkikalibroinnissa vertailusuunnat lasketaan käyttäjän merkitsemien jaksojen liikkumattomista sekunneista.</li>
     </ul>
@@ -3559,8 +4198,9 @@ const METHODS_HTML = `
   </details>`;
 
 // ⓘ next to a figure: opens the matching section of the methods page
+const INFO_SVG = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v4M8 4.7v.1" stroke-linecap="round"/></svg>`;
 const infoLink = (sec, label = t("Miten tämä lasketaan?")) =>
-  `<a class="info" href="#/about/${sec}" title="${label}" aria-label="${label}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v4M8 4.7v.1" stroke-linecap="round"/></svg></a>`;
+  `<a class="info" href="#/about/${sec}" title="${label}" aria-label="${label}">${INFO_SVG}</a>`;
 
 const AboutPage = {
   async mount(el, sec) {
@@ -3590,6 +4230,7 @@ function rssiBars(rssi) {
 }
 
 const SettingsPage = {
+  markBg() { this.el.querySelectorAll("#st-bg [data-v]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === Look.get("bg")))); },
   async mount(el) {
     this.el = el;
     el.innerHTML = `<div class="page-head fade-in"><div><h1>${t("Asetukset")}</h1><div class="sub">${t("Muutokset tallentuvat heti.")}</div></div></div><div id="st"></div>`;
@@ -3605,10 +4246,11 @@ const SettingsPage = {
   async refreshDevices() {
     try { this.s = await api("/api/settings"); } catch { return; }
     if ($("#st-dev")) $("#st-dev").innerHTML = this.deviceHtml();
+    if ($("#st-seen")) $("#st-seen").innerHTML = this.seenHtml();
     this.bindDevice();
   },
   async save(patch, el) {
-    const msg = el && el.closest(".field") ? $(".saved", el.closest(".field")) : null;
+    const box = el && el.closest(".field, .st-row"), msg = box ? $(".saved", box) : null;
     try {
       const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
       const j = await r.json();
@@ -3621,134 +4263,149 @@ const SettingsPage = {
       return false;
     }
   },
+  // The strap card's top row: the strap's name and state, a small neutral lock tag by the name, and
+  // the action on the right (lock this strap / release). No separate notice box.
   deviceHtml() {
     const s = this.s, c = s.config, d = s.device;
     const locked = c.device_address;
-    const conn = d ? `
-      <div class="dev-now">
-        <div class="dev-icon ok">${batteryIcon(d.battery ?? 0)}</div>
-        <div><div class="dev-name">${esc(d.name || "Polar H10")}</div>
-          <div class="hint">${t("Yhdistetty")} · ${t("akku")} ${d.battery ?? "–"} % · ${esc(d.model || "")}${d.firmware ? " · firmware " + esc(d.firmware) : ""}</div>
-          <div class="hint faint mono">${esc(d.address || "")}</div></div>
-      </div>` : `
-      <div class="dev-now"><div class="dev-icon"><span class="pill wait"><span class="dot"></span></span></div>
-        <div><div class="dev-name">${t("Ei yhteyttä")}</div><div class="hint">${esc(STATE_TEXT[s.state] || s.state)}. ${t("Vyö herää, kun elektrodit ovat kosteat ja vyö on iholla.")}</div></div></div>`;
+    const tag = `<span class="belt-tag">${locked ? t("lukittu") : t("ei lukittu")}</span>`;
+    const action = locked ? `<button class="btn sm" id="st-unlock">${t("Vapauta")}</button>`
+      : d && d.address ? `<button class="btn sm" data-lock="${esc(d.address)}"><span class="st-lg">${t("Lukitse tämä vyö")}</span><span class="st-sm">${t("Lukitse")}</span></button>` : "";
+    let name, hint, addr = "";
+    if (d) {
+      name = esc(d.name || "Polar H10");
+      hint = [t("Yhdistetty"), d.model, d.firmware && t("laiteohjelmisto {0}", d.firmware)].filter(Boolean).map(esc).join(" · ");
+      addr = d.address || "";
+    } else if (locked) {
+      name = `<span class="mono">${esc(locked)}</span>`;
+      hint = `${esc(STATE_TEXT[s.state] || s.state)} · ${t("Pue vyö ja kostuta elektrodit.")}`;
+      addr = locked;
+    } else {
+      name = `<span class="muted">${t("Ei vyötä")}</span>`;
+      hint = t("Pue vyö ja kostuta elektrodit.");
+    }
+    return `<div class="st-l" ${addr ? `title="${esc(addr)}"` : ""}><div class="st-n"><span class="st-ell">${name}</span>${tag}</div><div class="st-h st-ell">${hint}</div></div>
+      <div class="st-c">${action}</div>`;
+  },
+  // "Vaihda vyö": the straps heard nearby as rows, or one centred muted line when there are none
+  seenHtml() {
+    const s = this.s, locked = s.config.device_address, d = s.device;
     const rows = s.seen.map((x) => {
       const isLocked = locked && locked.toLowerCase() === x.address.toLowerCase();
       const isConn = d && d.address === x.address;
-      return `<tr><td>${rssiBars(x.rssi)}</td><td><b>${esc(x.name)}</b><div class="faint mono small">${esc(x.address)}</div></td>
-        <td class="hint">${isConn ? t("yhdistetty") : x.ago < 15 ? t("kuuluu nyt") : t("{0} min sitten", Math.round(x.ago / 60) || "<1")}</td>
-        <td style="text-align:right">${isLocked ? `<span class="status-chip ok">${t("Lukittu")} ✓</span>` : `<button class="btn sm" data-lock="${esc(x.address)}">${t("Lukitse")}</button>`}</td></tr>`;
+      const when = isConn ? t("yhdistetty") : x.ago < 15 ? t("kuuluu nyt") : t("nähty {0} min sitten", Math.round(x.ago / 60) || "<1");
+      return `<div class="belt-row">${rssiBars(x.rssi)}
+        <div class="belt-row-name"><b>${esc(x.name)}</b><div class="faint mono small">${esc(x.address)}</div></div>
+        <span class="hint">${when}</span>
+        ${isConn ? "" : isLocked ? `<span class="belt-tag">${t("lukittu")}</span>` : `<button class="btn sm" data-lock="${esc(x.address)}">${t("Valitse")}</button>`}</div>`;
     }).join("");
-    return `${conn}
-      <div class="lockline">${locked
-        ? `<span>🔒 ${t("Lukittu vyöhön <b class=\"mono\">{0}</b>. Muihin vöihin ei yhdistetä.", esc(locked))}</span><button class="btn sm" id="st-unlock">${t("Poista lukitus")}</button>`
-        : `<span>${t("Ei lukittu: yhdistetään ensimmäiseen laitteeseen, jonka nimi alkaa <b>{0}</b>. Lukitse oma vyösi, jos lähistöllä voi olla muita.", esc(c.device_name_prefix))}</span>`}</div>
-      <div class="an-k" style="margin-top:16px">${t("Lähistöllä kuullut Polar-laitteet")}</div>
-      ${rows ? `<table class="mini devs">${rows}</table>` : `<p class="hint">${t("Ei vielä yhtään. Lista päivittyy, kun sovellus etsii vyötä. Yhteyden aikana etsintä on tauolla.")}</p>`}`;
+    if (rows) return `<div class="belt-list">${rows}</div>`;
+    return d ? `<p class="belt-empty">${t("Etsintä on tauolla, kun vyö on yhdistetty.")}</p>`
+      : `<p class="belt-empty searching">${t("Etsitään lähistön vöitä…")}</p>`;
   },
   bindDevice() {
     this.el.querySelectorAll("[data-lock]").forEach((b) => (b.onclick = async () => { b.disabled = true; await this.save({ device_address: b.dataset.lock }); this.render(); }));
     const u = $("#st-unlock"); if (u) u.onclick = async () => { await this.save({ device_address: null }); this.render(); };
   },
+  calStatus() {
+    const k = this.s.calibrations[0];
+    const flipped = !k && Live.status && Live.status.upside_down;
+    return k ? t("Kalibroitu {0}", calLabel(k.id)) : flipped ? t("vakioakselit, vyö ylösalaisin") : t("vakioakselit");
+  },
   render() {
     const s = this.s, c = s.config, ro = s.readonly, disk = s.disk;
-    const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(c[key]) === String(v) ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const lan = !ro.auth_enabled && !["127.0.0.1", "localhost", "::1"].includes(ro.host);
+    // One column of grouped rows, like the iPhone app's settings and macOS System Settings: the name and
+    // at most one hint on the left, the control or value on the right on the name's line. A note that
+    // concerns the whole group goes under its card. Two states are a switch, 2–3 short choices a
+    // segment, anything else a menu (no free number fields). `stk`: a wide control that goes under the
+    // name in a narrow window; switches, buttons, values and short menus stay on the right.
+    const row = (name, hint, ctl, cls = "") => `<div class="st-row ${cls}"><div class="st-l"><div class="st-n">${name}</div>${hint ? `<div class="st-h">${hint}</div>` : ""}</div>
+      <div class="st-c">${ctl}<span class="saved"></span></div></div>`;
+    const wide = (name, body, cls = "") => `<div class="st-row wide ${cls}">${name ? `<div class="st-n">${name}</div>` : ""}<div class="st-w">${body}</div></div>`;
+    const sw = (id, on) => `<label class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span class="slider"></span></label>`;
+    const sel = (key, opts, label) => {
+      if (!opts.some(([v]) => String(v) === String(c[key]))) opts = [...opts, [c[key], label(c[key])]]; // a hand-set value stays visible
+      return `<select class="st-sel" data-key="${key}">${opts.map(([v, l]) => `<option value="${v}" ${String(c[key]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    };
+    const segB = (id, opts, cur, attr = "data-v") => `<div class="seg" id="${id}">${opts.map(([k2, l]) =>
+      `<button ${attr}="${k2}" class="${k2 === cur ? "on" : ""}" aria-pressed="${k2 === cur}">${l}</button>`).join("")}</div>`;
+    const midEll = (x, n) => (x.length > n ? x.slice(0, Math.ceil(n * 0.4)) + "…" + x.slice(-Math.floor(n * 0.6)) : x);
+    const anMode = c.analysis_time === "end" ? "end" : c.analysis_time ? "time" : "";
+    const d = s.device, k = s.calibrations[0], find = c.find_strap !== false;
+    const POSE_NAMES = { left: POSTURE.left.label, right: POSTURE.right.label, prone: POSTURE.prone.label };
+    const minL = (m) => (m % 60 === 0 ? `${m / 60} h` : `${m} min`);
     $("#st").innerHTML = `
-      <div class="grid settings fade-in">
-        <section class="card">
-          <div class="card-head"><span class="card-title">${t("Kieli")} · Language</span></div>
-          <div class="field"><div class="row"><div class="seg" id="st-lang">${Object.entries(LANGS).map(([k, l]) => `<button data-lang="${k}" class="${k === LANG ? "on" : ""}">${l}</button>`).join("")}</div></div>
-            <div class="hint">${t("Valinta tallentuu tähän selaimeen. PDF-raportit tehdään valitulla kielellä.")}</div></div>
-        </section>
+      <div class="settings-page fade-in">
+      <h2 class="st-group">${t("Sykevyö")}</h2>
+      <section class="card st-card">
+        ${row(t("Hae vyötä"), find ? t("Pois päältä, kun tallennat puhelimella.") : t("Kone ei varaa vyötä, joten puhelin voi tallentaa."), sw("st-find", find), "st-sw")}
+        ${find ? `<div class="st-row st-dev" id="st-dev">${this.deviceHtml()}</div>
+        ${d ? row(t("Paristo"), "", `<span class="st-v">${d.battery ?? "–"} %</span>`) : ""}
+        ${wide("", `<details class="st-more" ${!d && !c.device_address && !this.findJustOn ? "open" : ""}><summary>${t("Vaihda vyö")}</summary>
+            <div id="st-seen">${this.seenHtml()}</div></details>`)}` : ""}
+        ${row(`${t("Asennon kalibrointi")}${infoLink("asento")}`, `<span class="st-status">${esc(this.calStatus())}</span>`,
+          `<button class="btn sm" id="st-cal">${t("Kalibroi")}</button>`)}
+        ${k ? wide("", `<div class="st-cal">${["left", "right", "prone"].map((p) =>
+            `<span><span class="muted">${POSE_NAMES[p]}</span> <b class="num">${String(Math.round(k.quality.angles[p])).replace("-", "−")}°</b>${k.refs[p] ? "" : ` <span class="faint">${t("arvio")}</span>`}</span>`).join("")}
+            ${k.quality.warnings.length ? `<span class="st-warn"><button type="button" class="status-chip warn" aria-describedby="st-caltip">${INFO_SVG}${t("huomio")}</button>
+              <span class="st-tip" role="tooltip" id="st-caltip"><b>${t("Kalibrointi kannattaa tehdä uudelleen")}</b>${k.quality.warnings.map((w) => `<span>${esc(w)}</span>`).join("")}</span></span>` : ""}</div>`, "sub") : ""}
+      </section>
+      ${find ? `<div class="st-h st-after">${t("Vyötä ei pariteta käyttöjärjestelmässä. Sulje Polar Beat ja Flow puhelimesta, etteivät ne varaa yhteyttä.")}</div>` : ""}
 
-        <section class="card">
-          <div class="card-head"><span class="card-title">${t("Teema")}</span></div>
-          <div class="field"><div class="row"><div class="seg" id="st-theme">${[["auto", t("Automaattinen")], ["dark", t("Tumma")], ["light", t("Vaalea")]].map(([k, l]) =>
-            `<button data-theme="${k}" class="${k === Theme.pref() ? "on" : ""}" aria-pressed="${k === Theme.pref()}">${l}</button>`).join("")}</div></div>
-            <div class="hint">${t("Automaattinen seuraa käyttöjärjestelmän tummaa tai vaaleaa tilaa. Valinta tallentuu tähän selaimeen.")}</div></div>
-        </section>
+      <h2 class="st-group">${t("Tallennus")}</h2>
+      <section class="card st-card">
+        ${row(`<span title="${esc(t("Alkaa 10 s ihokontaktin jälkeen ja päättyy, kun vyö on ollut riisuttuna valitun ajan."))}">${t("Automaattinen aloitus")}</span>`,
+          `<span class="switch-text">${!find ? t("Ei käytössä, kun vyön haku on pois") : c.auto_record ? t("Tallennus alkaa, kun vyö puetaan") : t("Tallennus aloitetaan käsin Live-näkymästä")}</span>`, sw("st-auto", c.auto_record), `st-sw${find ? "" : " st-dis"}`)}
+        ${row(t("Lopeta, kun vyö on poissa"), "", sel("session_timeout_min", [5, 10, 30, 60].map((m) => [m, minL(m)]), minL), find ? "" : "st-dis")}
+        ${row(t("Pidä kone hereillä"), t("Vyö löytyy vain, kun kone on hereillä."),
+          sel("prevent_sleep", [["always", t("Aina")], ["plugged", t("Kun laturi on kiinni")], ["recording", t("Tallennuksen aikana")], ["never", t("Ei")]], (v) => v), "stk")}
+      </section>
 
-        <section class="card span2">
-          <div class="card-head"><span class="card-title">${t("Sykevyö")}</span></div>
-          <div id="st-dev">${this.deviceHtml()}</div>
-          <p class="hint" style="margin-top:14px">${t("Vyötä ei tarvitse parittaa käyttöjärjestelmän Bluetooth-asetuksissa, sillä sovellus hoitaa yhteyden itse. Sulje Polar Beat ja Flow puhelimesta ennen tallennusta, muuten ne voivat varata yhteyden.")}</p>
-        </section>
+      <h2 class="st-group">${t("Analyysi")}</h2>
+      <section class="card st-card">
+        ${row(t("Analysoi tallenteet"), t("Ei koskaan tallennuksen aikana."),
+          `<input type="time" id="st-antime" value="${anMode === "time" ? c.analysis_time : "12:00"}" ${anMode === "time" ? "" : "hidden"}>
+           <select class="st-sel" id="st-anmode">${[["end", t("Heti lopuksi")], ["time", t("Kerran päivässä")], ["", t("Vain käsin")]].map(([v, l]) =>
+            `<option value="${v}" ${anMode === v ? "selected" : ""}>${l}</option>`).join("")}</select>`, "stk")}
+        ${row(`${t("Jätä kohinan aikaiset lisälyönnit pois")}${infoLink("lisalyonnit")}`, t("Pois jätetyt näkyvät analyysissa erikseen."), sw("st-noise", c.noise_filter !== false), "st-sw")}
+        ${row(t("Analysoi kaikki uudelleen"), t("Raakadataan ei kosketa."), `<span class="saved" id="st-reall-msg"></span><button class="btn sm" id="st-reall">${t("Analysoi")}</button>`)}
+      </section>
 
-        <section class="card">
-          <div class="card-head"><span class="card-title">${t("Tallennus")}</span></div>
-          <div class="field"><label>${t("Tallenne päättyy, kun vyötä ei ole nähty")}</label>
-            <div class="row"><input type="number" min="1" max="180" step="1" data-key="session_timeout_min" value="${c.session_timeout_min}"><span class="unit">min</span><span class="saved"></span></div></div>
-          <div class="field"><label>${t("Yhdistä uudelleen, jos dataa ei tule")}</label>
-            <div class="row"><input type="number" min="5" max="120" step="1" data-key="data_timeout_s" value="${c.data_timeout_s}"><span class="unit">s</span><span class="saved"></span></div></div>
-          <div class="field"><label>${t("Automaattinen aloitus")}</label>
-            <div class="row"><label class="switch"><input type="checkbox" id="st-auto" ${c.auto_record ? "checked" : ""}><span class="slider"></span></label>
-              <span class="switch-text">${c.auto_record ? t("Tallennus alkaa, kun vyö puetaan") : t("Tallennus aloitetaan käsin Live-näkymästä")}</span><span class="saved"></span></div>
-            <div class="hint">${t("Päällä: tallennus alkaa itsestään, kun vyöllä on ollut ihokontakti 10 s, ja päättyy, kun vyö on ollut riisuttuna aikakatkaisun ajan.")}</div></div>
-          <div class="field"><label>${t("Estä tietokoneen lepotila")}</label>
-            <div class="row">${seg("prevent_sleep", [["always", t("Aina")], ["plugged", t("Laturissa")], ["recording", t("Tallennettaessa")], ["never", t("Ei")]])}<span class="saved"></span></div>
-            <div class="hint">${t("Puettu vyö havaitaan vain, kun tietokone on hereillä. \"Aina\" pitää koneen hereillä koko ajan, \"Laturissa\" vain laturin ollessa kiinni, joten kannettava saa nukkua akulla. Näyttö saa silti sammua. Kannettavan kannen sulkeminen nukuttaa koneen joka tapauksessa.")}</div></div>
-          <div class="field"><label>${t("Kiihtyvyysanturi")}</label>
-            <div class="row">${seg("acc_sample_rate", [[25, "25"], [50, "50"], [100, "100"], [200, "200 Hz"]])}<span class="saved"></span></div>
-            <div class="row" style="margin-top:8px">${seg("acc_range_g", [[2, "±2"], [4, "±4"], [8, "±8 G"]])}<span class="saved"></span></div>
-            <div class="hint">${t("EKG: {0} Hz (H10:n ainoa taajuus). Muutos tulee voimaan uudella yhteydellä.", ro.ecg_sample_rate)}</div></div>
-        </section>
+      <h2 class="st-group">${t("Ulkoasu ja kieli")}</h2>
+      <section class="card st-card">
+        ${row("Kieli · Language", t("PDF-raportti tehdään samalla kielellä."), segB("st-lang", Object.entries(LANGS), LANG, "data-lang"))}
+        ${row(t("Teema"), "", segB("st-theme", [["auto", t("Automaattinen")], ["dark", t("Tumma")], ["light", t("Vaalea")]], Theme.pref(), "data-theme"), "stk")}
+        ${row(t("Silmäystävällinen"), t("Lämpimät, himmeät sävyt"), sw("st-eye", Eyesaver.get()), "st-sw")}
+        ${row(t("Laatat"), "", segB("st-tiles", [["frost", t("Himmeä lasi")], ["full", t("Täysi väri")], ["subtle", t("Hillitty")]], Look.get("tiles")), "stk")}
+        ${wide(t("Tausta"), `<div class="bg-pick" id="st-bg">${[["flat", t("Tasainen")], ["dusk", t("Iltarusko")], ["lake", t("Järvi")], ["own", t("Oma kuva")]].map(([k2, l]) =>
+            `<button data-v="${k2}" aria-pressed="${k2 === Look.get("bg")}"><b>${k2 === "own" ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>` : ""}</b>${l}</button>`).join("")}</div>
+            <input type="file" id="st-bg-file" accept="image/*" hidden>`)}
+      </section>
+      ${ro.desktop_app ? "" : `<div class="st-h st-after">${t("Ulkoasu tallentuu tähän selaimeen.")}</div>`}
 
-        <section class="card">
-          <div class="card-head"><span class="card-title">${t("Analyysi")}</span></div>
-          <div class="field"><label>${t("Milloin tallenteet analysoidaan")}</label>
-            <div class="row"><div class="seg" id="st-anmode">${[["end", t("Heti tallennuksen jälkeen")], ["time", t("Kerran päivässä")], ["", t("Vain käsin")]].map(([v, l]) =>
-              `<button data-v="${v}" class="${(c.analysis_time === "end" ? "end" : c.analysis_time ? "time" : "") === v ? "on" : ""}">${l}</button>`).join("")}</div><span class="saved"></span></div>
-            <div class="row" id="st-antime" style="margin-top:8px;${c.analysis_time && c.analysis_time !== "end" ? "" : "display:none"}">
-              <input type="time" data-key="analysis_time" value="${c.analysis_time && c.analysis_time !== "end" ? c.analysis_time : "12:00"}"><span class="saved"></span></div>
-            <div class="hint">${t("Analyysi ei koskaan käynnisty tallennuksen aikana. Tallenteen voi aina analysoida myös sen omasta näkymästä.")}</div></div>
-          <div class="field"><label>${t("Kaikki tallenteet")}</label>
-            <div class="row"><button class="btn sm" id="st-reall">${t("Analysoi kaikki tallenteet uudelleen")}</button><span class="saved" id="st-reall-msg"></span></div>
-            <div class="hint">${t("Hyödyllinen, jos kalibrointia tai analyysiä on muutettu. Raakadataan ei kosketa.")}</div></div>
-        </section>
+      <h2 class="st-group">${t("Data ja tietoturva")}</h2>
+      <section class="card st-card">
+        ${row(`${t("Tallennuskansio")}${infoLink("ohjelmisto", t("Raakadata säilyy aina. Analyysit lasketaan tarvittaessa uudelleen."))}`, "",
+          `<span class="st-v mono st-path" title="${esc(disk.path)}">${esc(midEll(disk.path, 40))}</span>${ro.desktop_app ? `<button class="btn sm" id="st-reveal">${t("Näytä")}</button>` : ""}`, "st-pathrow")}
+        ${row(t("Tallenteet"), this.freeText(disk.free_bytes), `<span class="st-v">${fmt.int(disk.sessions)} · ${fmt.bytes(disk.bytes)}</span>`)}
+        <div id="st-trash"></div>
+        ${ro.desktop_app ? "" : `
+        ${row(t("Salasana"), !ro.auth_enabled && lan ? t("Näkyy lähiverkossa ilman salasanaa.") : "",
+          ro.auth_enabled ? `<span class="st-v">${esc(ro.auth_username)}</span><span class="status-chip">${t("käytössä")}</span>` : `<span class="status-chip warn">${t("pois päältä")}</span>`)}
+        ${ro.auth_enabled ? "" : wide("", `<div class="st-h">${t("Aseta salasana palvelinkoneella ja käynnistä palvelu uudelleen:")}</div>
+          <div class="st-cmd"><pre class="cmd">${esc(ro.set_password_cmd || "python -m openholter set-password")}</pre><button class="btn sm" id="st-copy">${t("Kopioi")}</button></div>`, "sub")}
+        ${row(t("Osoite"), "", `<span class="st-v mono">${esc(ro.lan_url || location.origin)}</span>`)}`}
+      </section>
+      <div class="st-h st-after">${ro.desktop_app ? t("Käytössä vain tällä koneella.") + " " : ""}${t("Ei pilvipalveluita, analytiikkaa eikä telemetriaa.")}</div>
 
-        <section class="card span2">
-          <div class="card-head"><span class="card-title">${t("Asennon kalibroinnit")}</span><span class="spacer"></span><button class="btn sm primary" id="st-cal">${t("Kalibroi nyt")}</button></div>
-          ${s.calibrations.length ? `<table class="mini">
-            <tr><th>${t("Tehty")}</th><th>${t("Lähde")}</th><th>${POSTURE.left.label}</th><th>${POSTURE.right.label}</th><th>${POSTURE.prone.label}</th><th></th></tr>
-            ${s.calibrations.map((k, i) => `<tr><td><b>${esc(calLabel(k.id))}</b>${i === 0 ? ` <span class="status-chip ok">${t("uusin")}</span>` : ""}</td><td class="hint">${esc(calSource(k.source))}</td>
-              ${["left", "right", "prone"].map((p) => `<td class="num">${Math.round(k.quality.angles[p])}°${k.refs[p] ? "" : ` <span class="faint">${t("arvio")}</span>`}</td>`).join("")}
-              <td>${k.quality.warnings.length ? `<span class="status-chip warn" title="${esc(k.quality.warnings.join(" "))}">${t("huomio")}</span>` : ""}</td></tr>`).join("")}
-          </table>
-          <div class="hint">${t("Uusi tallenne käyttää uusinta kalibrointia, joka on tehty ennen sen loppua. Tallenteen näkymästä voi valita toisen tai merkitä asennot jälkikäteen.")}</div>`
-          : `<p class="hint">${t("Ei kalibrointeja. Asennot näytetään nimeämättöminä ryhminä A–D, kunnes kalibroit.")}</p>`}
-        </section>
-
-        <section class="card">
-          <div class="card-head"><span class="card-title">${t("Data")}</span></div>
-          <dl class="kv">
-            <dt>${t("Sijainti")}</dt><dd class="mono">${esc(disk.path)}</dd>
-            <dt>${t("Tallenteita")}</dt><dd class="num">${disk.sessions}</dd>
-            <dt>${t("Koko")}</dt><dd class="num">${fmt.bytes(disk.bytes)}</dd>
-            <dt>${t("Vapaata")}</dt><dd class="num">${(disk.free_bytes / 1e9).toFixed(0)} ${t("Gt")} <span class="faint">≈ ${t("{0} vuotta 8 tunnin tallenteita", Math.floor(disk.free_bytes / 2e6 / 8 / 365))}</span></dd>
-          </dl>
-          <div class="hint">${t("Raakadata säilyy aina. Analyysit ja välimuistit (<span class=\"mono\">cache/</span>) voi poistaa, ja ne lasketaan uudelleen.")}</div>
-        </section>
-
-        <section class="card">
-          <div class="card-head"><span class="card-title">${t("Tietoturva")}</span></div>
-          <dl class="kv">
-            <dt>${t("Salasana")}</dt><dd>${ro.auth_enabled ? `<span class="status-chip ok">${t("käytössä")}</span> ${t("käyttäjä")} <b>${esc(ro.auth_username)}</b>` : `<span class="status-chip warn">${t("pois päältä")}</span>`}</dd>
-            <dt>${t("Osoite")}</dt><dd class="mono">http://${esc(location.hostname)}:${ro.port}</dd>
-          </dl>
-          ${!ro.auth_enabled && !["127.0.0.1", "localhost", "::1"].includes(ro.host) ? `<div class="warn" style="margin-bottom:10px">${t("Käyttöliittymä näkyy lähiverkossa ilman salasanaa: kuka tahansa samassa verkossa voi katsoa tallenteitasi. Aseta salasana tai rajaa osoite tähän koneeseen (host 127.0.0.1).")}</div>` : ""}
-          <div class="hint">${t("Salasana asetetaan palvelinkoneella, jotta se ei kulje selaimen kautta:")}</div>
-          <pre class="cmd">cd ~/openholter && .venv/bin/python -m openholter set-password</pre>
-          <div class="hint">${t("Näkyy vain kotiverkossa. Älä tee reitittimeen porttiohjausta. Ei pilvipalveluita, analytiikkaa eikä telemetriaa.")}</div>
-        </section>
-
-        <section class="card span2" id="st-trash"><div class="card-head"><span class="card-title">${t("Roskakori")}</span></div><p class="hint">${t("Ladataan…")}</p></section>
-
-        <a class="card span2 about-link" href="#/about">
-          <span class="info-ico"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v4M8 4.7v.1" stroke-linecap="round"/></svg></span>
-          <span><b>${t("Menetelmät ja tekniikka")}</b><span class="hint">${t("Miten lisälyönnit, HRV, asento ja signaalin laatu lasketaan. Validointi, käytetyt kirjastot ja tietosuoja.")}</span></span>
-          <span class="arrow">→</span>
-        </a>
+      <h2 class="st-group">${t("Yhteys ja anturit")}</h2>
+      <section class="card st-card">
+        ${row(t("Yhdistä uudelleen, jos dataa ei tule"), "", sel("data_timeout_s", [5, 10, 15, 30, 60].map((v) => [v, `${v} s`]), (v) => `${v} s`))}
+        ${row(t("Kiihtyvyysanturi"), t("Asentoa varten. Tulee voimaan uudella yhteydellä."),
+          sel("acc_sample_rate", [[25, "25 Hz"], [50, "50 Hz"], [100, "100 Hz"], [200, "200 Hz"]], (v) => `${v} Hz`)
+          + sel("acc_range_g", [[2, "±2 G"], [4, "±4 G"], [8, "±8 G"]], (v) => `±${v} G`), "stk")}
+      </section>
       </div>`;
     this.bindDevice();
     this.el.querySelectorAll("#st-lang [data-lang]").forEach((b) => (b.onclick = () => { if (b.dataset.lang !== LANG) setLang(b.dataset.lang); }));
@@ -3756,29 +4413,59 @@ const SettingsPage = {
       Theme.set(b.dataset.theme);
       this.el.querySelectorAll("#st-theme [data-theme]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
     }));
-    this.el.querySelectorAll("input[data-key]").forEach((inp) => (inp.onchange = () => {
-      const v = inp.type === "number" ? Number(inp.value) : inp.value;
-      this.save({ [inp.dataset.key]: v }, inp);
+    this.el.querySelectorAll("#st-tiles [data-v]").forEach((b) => (b.onclick = () => {
+      Look.set("tiles", b.dataset.v);
+      if (b.dataset.v === "frost" && Look.get("bg") === "flat") { Look.set("bg", "dusk"); this.markBg(); } // glass needs something behind it
+      this.el.querySelectorAll("#st-tiles [data-v]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
     }));
-    this.el.querySelectorAll(".seg[data-key]").forEach((sg) => sg.querySelectorAll("button").forEach((b) => (b.onclick = async () => {
-      const key = sg.dataset.key, raw = b.dataset.v;
-      const v = typeof c[key] === "number" ? Number(raw) : raw;
-      if (await this.save({ [key]: v }, sg)) sg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-    })));
+    const file = $("#st-bg-file");
+    this.el.querySelectorAll("#st-bg [data-v]").forEach((b) => (b.onclick = () => {
+      if (b.dataset.v === "own") { file.click(); return; } // a photo is asked for every time, so it can be changed
+      Look.set("bg", b.dataset.v); this.markBg();
+    }));
+    file.onchange = async () => {
+      const f = file.files[0]; file.value = "";
+      if (f && !(await Look.setOwn(f))) toast(t("Kuvaa ei voitu käyttää."));
+      this.markBg();
+    };
+    $("#st-antime").onchange = (e) => { if (e.target.value) this.save({ analysis_time: e.target.value }, e.target); };
+    $("#st-noise").onchange = async (e) => {
+      if (!(await this.save({ noise_filter: e.target.checked }, e.target))) { e.target.checked = !e.target.checked; return; }
+      const msg = $(".saved", e.target.closest(".st-row"));
+      if (msg) msg.textContent = "✓ " + t("Analysoidaan uudelleen"); // the server re-queues the analyses on this change
+    };
+    $("#st-eye").onchange = (e) => Eyesaver.set(e.target.checked);
+    const rv = $("#st-reveal");
+    if (rv) rv.onclick = () => api("/api/reveal-data", { method: "POST" }).catch(() => toast(t("Kansiota ei voitu avata.")));
+    $("#st-find").onchange = async (e) => {
+      const on = e.target.checked;
+      if (!on && Live.status && Live.status.recording) e.target.checked = true; // stays on until the question is answered
+      e.target.disabled = true;
+      if (await setFindStrap(on)) { this.s = await api("/api/settings"); this.findJustOn = on; this.render(); this.findJustOn = false; }
+      else { e.target.checked = !on; e.target.disabled = false; }
+    };
+    this.el.querySelectorAll(".st-dis input, .st-dis select").forEach((x) => (x.disabled = true)); // saved value kept, not in use
     $("#st-auto").onchange = async (e) => {
       const on = e.target.checked;
       if (await this.save({ auto_record: on }, e.target)) {
-        $(".switch-text", e.target.closest(".row")).textContent = on ? t("Tallennus alkaa, kun vyö puetaan") : t("Tallennus aloitetaan käsin Live-näkymästä");
+        if (this.s.config.find_strap !== false) $(".switch-text", e.target.closest(".st-row")).textContent = on ? t("Tallennus alkaa, kun vyö puetaan") : t("Tallennus aloitetaan käsin Live-näkymästä");
       } else e.target.checked = !on;
     };
-    $("#st-anmode").querySelectorAll("button").forEach((b) => (b.onclick = async () => {
-      const sg = $("#st-anmode"), time = $('input[data-key="analysis_time"]');
-      const v = b.dataset.v === "time" ? (time.value || "12:00") : b.dataset.v;
-      if (await this.save({ analysis_time: v }, sg)) {
-        sg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-        $("#st-antime").style.display = b.dataset.v === "time" ? "" : "none";
-      }
+    $("#st-anmode").onchange = async (e) => {
+      const m = e.target.value, time = $("#st-antime");
+      const v = m === "time" ? (time.value || "12:00") : m;
+      if (await this.save({ analysis_time: v }, e.target)) time.hidden = m !== "time";
+    };
+    this.el.querySelectorAll("select[data-key]").forEach((se) => (se.onchange = () => {
+      const key = se.dataset.key;
+      this.save({ [key]: typeof c[key] === "number" ? Number(se.value) : se.value }, se);
     }));
+    const cp = $("#st-copy");
+    if (cp) cp.onclick = async () => {
+      try { await navigator.clipboard.writeText($(".st-cmd .cmd").textContent); cp.textContent = "✓ " + t("Kopioitu"); }
+      catch { cp.textContent = t("Kopiointi ei onnistunut"); }
+      setTimeout(() => { if (cp.isConnected) cp.textContent = t("Kopioi"); }, 1600);
+    };
     $("#st-reall").onclick = async () => {
       const r = await api("/api/analyze-all", { method: "POST" });
       $("#st-reall-msg").className = "saved ok"; $("#st-reall-msg").textContent = "✓ " + t("{0} tallennetta jonossa", r.queued);
@@ -3786,17 +4473,26 @@ const SettingsPage = {
     $("#st-cal").onclick = () => Calib.open(() => this.load());
     this.renderTrash();
   },
+  // "Vapaata 8 Gt · noin 5 kuukautta tallennusta": round-the-clock recording at ~2 MB an hour
+  freeText(free) {
+    const days = free / 2e6 / 24;
+    const span = days < 31 ? t("{0} päivää", Math.max(1, Math.floor(days)))
+      : days < 365 ? t("{0} kuukautta", Math.floor(days / 30.4)) : t("{0} vuotta", Math.floor(days / 365));
+    return t("Vapaata {0} · noin {1} tallennusta", `${(free / 1e9).toFixed(0)} ${t("Gt")}`, span);
+  },
   async renderTrash() {
     const el = $("#st-trash"); if (!el) return;
     let items;
     try { items = await api("/api/trash"); } catch { return; }
     if (!$("#st-trash")) return;
     const total = items.reduce((a, x) => a + x.bytes, 0);
-    el.innerHTML = `
-      <div class="card-head"><span class="card-title">${t("Roskakori")}</span>
-        <span class="meta">${items.length ? `${items.length === 1 ? t("1 tallenne") : t("{0} tallennetta", items.length)} · ${fmt.bytes(total)}` : t("tyhjä")}</span><span class="spacer"></span>
-        ${items.length ? `<button class="btn sm ghost-danger" id="tr-empty">${t("Tyhjennä")}</button>` : ""}</div>
-      ${items.length ? `<table class="mini">
+    const count = items.length === 1 ? t("1 tallenne") : t("{0} tallennetta", items.length);
+    const note = `<div class="st-h">${t("Poistetut säilyvät 30 päivää.")}</div>`;
+    el.className = "st-row wide st-trash";
+    el.innerHTML = items.length ? `
+      <details class="st-more"><summary><span class="st-l"><span class="st-n">${t("Roskakori")}</span>${note}</span>
+        <span class="st-v">${fmt.int(items.length)} · ${fmt.bytes(total)}</span></summary>
+        <table class="mini st-trash-t">
         <tr><th>${t("Tallenne")}</th><th>${t("Poistettu")}</th><th>${t("Poistuu lopullisesti")}</th><th>${t("Koko")}</th><th></th></tr>
         ${items.map((x) => {
           const t0 = x.started_wall_ns ? x.started_wall_ns / 1e6 : null, t1 = x.ended_wall_ns ? x.ended_wall_ns / 1e6 : null;
@@ -3807,8 +4503,9 @@ const SettingsPage = {
             <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-restore="${esc(x.name)}">${t("Palauta")}</button>
               <button class="btn sm ghost-danger" data-purge="${esc(x.name)}" data-label="${esc(label)}">${t("Poista pysyvästi")}</button></td></tr>`;
         }).join("")}</table>
-        <div class="hint">${t("Poistetut tallenteet säilyvät täällä 30 päivää, jonka jälkeen ne poistetaan automaattisesti.")}</div>`
-      : `<p class="hint">${t("Poistetut tallenteet säilyvät täällä 30 päivää ennen lopullista poistoa.")}</p>`}`;
+        <div class="btn-row" style="margin-top:10px"><button class="btn sm ghost-danger" id="tr-empty">${t("Tyhjennä roskakori")}</button></div>
+      </details>`
+      : `<div class="st-disclose"><span class="st-l"><span class="st-n">${t("Roskakori")}</span>${note}</span><span class="st-v">${t("tyhjä")}</span></div>`;
     el.querySelectorAll("[data-restore]").forEach((b) => (b.onclick = async () => {
       const r = await fetch(`/api/trash/${encodeURIComponent(b.dataset.restore)}/restore`, { method: "POST" });
       const j = await r.json().catch(() => ({}));
@@ -3823,7 +4520,7 @@ const SettingsPage = {
     }));
     const empty = $("#tr-empty");
     if (empty) empty.onclick = async () => {
-      const ok = await confirmDialog({ title: t("Tyhjennetäänkö roskakori?"), body: `${items.length === 1 ? t("1 tallenne") : t("{0} tallennetta", items.length)} (${fmt.bytes(total)}) ${t("poistetaan tietokoneelta lopullisesti. Tätä ei voi perua.")}`, confirm: t("Tyhjennä"), danger: true });
+      const ok = await confirmDialog({ title: t("Tyhjennetäänkö roskakori?"), body: `${count} (${fmt.bytes(total)}) ${t("poistetaan tietokoneelta lopullisesti. Tätä ei voi perua.")}`, confirm: t("Tyhjennä"), danger: true });
       if (!ok) return;
       await fetch("/api/trash", { method: "DELETE" });
       toast(t("Roskakori tyhjennetty.")); this.load();
@@ -3871,6 +4568,8 @@ api("/api/status").then((s) => {
 
 window.addEventListener("hashchange", route);
 Theme.init();
+Eyesaver.init();
+Look.init();
 translateStatic();
 {
   const sw = document.getElementById("lang-switch");

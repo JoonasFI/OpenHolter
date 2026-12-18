@@ -278,10 +278,29 @@ class SessionStore:
         return s
 
 
+def recorder_of(meta: Dict[str, Any]) -> Dict[str, Any]:
+    """What made the recording: {"kind": desktop | ios | esp32, "app_version", "hardware", "os"},
+    plus "clock_set": False when its clock was not set (missing means set).
+    Recordings older than the `recorder` section are told apart by what else they carry."""
+    r = meta.get("recorder")
+    if isinstance(r, dict) and r.get("kind"):
+        out = {k: r.get(k) for k in ("kind", "app_version", "hardware", "os")}
+        # a recorder without a battery-backed clock (the ESP32 unit) writes false when it started
+        # before its time was set; the clock times are then a guess, the durations still right
+        if r.get("clock_set") is False:
+            out["clock_set"] = False
+        return out
+    if isinstance(meta.get("phone"), dict):
+        return {"kind": "ios"}
+    if isinstance(r, str) and r.startswith("openholter-band"):
+        return {"kind": "esp32", "app_version": r}
+    return {"kind": "desktop"}
+
+
 def public_meta(meta: Dict[str, Any]) -> Dict[str, Any]:
     keys = ("id", "state", "started_at", "ended_at", "end_reason", "manual_start", "device", "settings",
             "connections", "events", "started_wall_ns", "ended_wall_ns")
-    return {k: meta.get(k) for k in keys}
+    return {**{k: meta.get(k) for k in keys}, "recorder": recorder_of(meta)}
 
 
 # --------------------------------------------------------------------------- queries

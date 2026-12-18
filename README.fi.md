@@ -4,7 +4,7 @@
 
 🇬🇧 [In English](README.md)
 
-**Uusin versio: 0.7.0 (analyysiversio 7).** [Mitä muuttui](CHANGELOG.fi.md) · [Julkaisut](https://github.com/JoonasFI/OpenHolter/releases)
+**Uusin versio: 0.8.0 (analyysiversio 8).** [Mitä muuttui](CHANGELOG.fi.md) · [Julkaisut](https://github.com/JoonasFI/OpenHolter/releases)
 
 ![Live-näkymä](docs/screenshots/fi/live.png)
 
@@ -58,14 +58,30 @@ puuttumisen, mikä nosti sen osuvuuden puhtaassa testissä 95 %:sta 99 %:iin. VE
 Menetelmä, tallennekohtaiset taulukot ja ohje testin toistamiseen: [docs/VALIDATION.md](docs/VALIDATION.md).
 Luvut kuvaavat algoritmia vertailuaineiston Holter-tallenteilla; H10:n rintakytkentä on erilainen (ks. alla).
 
-## Uutta: tarkastelunäkymä
+## Uutta versiossa 0.8.0
+
+Hyvää joulua! Tämä on tähän asti suurin päivitys. [Kaikki muutokset](CHANGELOG.fi.md)
+
+**Oma nauhuri.** OpenHolter toimii nyt myös pienessä pyöreässä laitteessa, Wavesharen ESP32-S3-Touch-AMOLED-1.75C-levyssä. Se on hyvä tapa
+tehdä erillinen liikkuva nauhuri: näyttö, Bluetooth, muisti ja akunhallinta ovat samalla levyllä, eikä mitään tarvitse juottaa.
+Nauhoita liikkeellä, kytke laite USB-kaapelilla ja analysoi tallenne tietokoneella. Beta, käännetään lähdekoodista:
+[pyöreä nauhuri](device/README.fi.md).
+
+[![Pyöreä nauhuri](device/docs/device.png)](device/README.fi.md)
+
+**Yksi ilme kaikilla näytöillä.** Työpöytäsovelluksella, selaimella ja pyöreällä nauhurilla on yhteinen uusi design-system.
+[Katso, miten se toimii](docs/DESIGN.fi.md).
+
+**Tulossa: iPhone-nauhuri**, joka toimii yhdessä tietokoneen OpenHolterin kanssa.
+
+## EKG:n tarkastelu
 
 *Kaikki kuvat on otettu sisäänrakennetulla simulaattorilla, eivät ole oikeaa potilasdataa.*
 
-![Tarkastelunäkymä](docs/screenshots/fi/viewer.png)
+![EKG:n tarkastelu](docs/screenshots/fi/viewer.png)
 
-Tarkastelunäkymä näyttää koko tallenteen yhdellä noin 15 tuuman näytöllä, ja se on tehty niin, että poikkeamat löytyvät nopeasti.
-Avaa se yläpalkin **Tarkastelu**-kohdasta tai tallenteen sivulta.
+EKG:n tarkastelu näyttää koko tallenteen yhdellä noin 15 tuuman näytöllä, ja se on tehty niin, että poikkeamat löytyvät nopeasti.
+Avaa se tallenteen sivun **Tarkastele EKG:tä** -painikkeesta.
 
 - **Löydökset numeroituina:** sarjat, parit, VES, SVES, epäsäännöllinen rytmi, pisimmät tauot ja sykkeen ääripäät aikajärjestyksessä.
   Suodattimet, siirtyminen numerolla (#) ja N/P seuraavaan ja edelliseen.
@@ -90,7 +106,7 @@ Avaa se yläpalkin **Tarkastelu**-kohdasta tai tallenteen sivulta.
 | ![PDF-raportti](docs/screenshots/fi/pdf.png) | ![Asetukset](docs/screenshots/fi/settings.png) |
 | **PDF-raportti** lääkärille: yhteenveto, EKG-liuskat 25 mm/s ja koko tallenteen EKG. | **Asetukset:** teema, oman vyön lukitus, automaattinen tallennus, lepotilan esto, analyysin ajankohta, roskakori. |
 | ![Asennon kalibrointi](docs/screenshots/fi/calibration.png) | ![Puhelin](docs/screenshots/fi/mobile.png) |
-| **Asennon kalibrointi** 3D-hahmon avulla; puhelin toimii kaukosäätimenä. | **Puhelimessa:** kontakti, tallennus ja syke yhdellä silmäyksellä; paina *Tunsin lisälyönnin*, kun tunnet sellaisen. |
+| **Asennon kalibrointi** 3D-hahmon avulla; puhelin toimii kaukosäätimenä. | **Puhelimessa:** kontakti, tallennus ja syke yhdellä silmäyksellä; paina *Merkitse oire*, kun tunnet jotain. |
 | ![Vaalea teema](docs/screenshots/fi/light.png) | |
 | **Vaalea teema:** automaattinen käyttöjärjestelmän mukaan, tai valitse tumma tai vaalea. | |
 
@@ -104,8 +120,8 @@ Avaa se yläpalkin **Tarkastelu**-kohdasta tai tallenteen sivulta.
   Epäsäännöllisen rytmin jaksot (sopivat eteisvärinään) ja vähintään kolmen lisälyönnin sarjat raportoidaan (suuntaa antava).
 - **Asento** kiihtyvyysanturista: ohjattu kalibrointi ja jälkikalibrointi tallenteesta.
 - **Hengitystiheys** minuutin jaksoissa rintakehän liikkeestä, R-piikin korkeudesta ja RR-väleistä (suuntaa antava). CEBS-aineiston puhtaassa testissä arvioista 92 % oli enintään 2 /min vertailusta, ks. [validointi](docs/VALIDATION.md#hengitystiheys-menetelmäversio-2).
-- **Oiremerkintä:** "Tunsin lisälyönnin"; tallenteesta näkee, mitä EKG:ssä tapahtui sillä hetkellä.
-- **Tarkastelunäkymä:** koko tallenne yhdellä näytöllä, numeroidut löydökset, RR-kaavio, zoomausportaat, mittain ja lyöntimuodot (ks. yllä).
+- **Oiremerkintä:** "Merkitse oire", ja viiden sekunnin ajan merkinnän voi perua. Tallenteesta näkee, mitä EKG:ssä tapahtui sillä hetkellä.
+- **EKG:n tarkastelu:** koko tallenne yhdellä näytöllä, numeroidut löydökset, RR-kaavio, zoomausportaat, mittain ja lyöntimuodot (ks. yllä).
 - **EKG:n toisto:** tallennetta voi toistaa 1–30-kertaisella nopeudella, ja toisto voi pysähtyä tai hidastua jokaisessa lisälyönnissä ja oiremerkinnässä. Keskiviivan yläpuolella näkyy tarkka kellonaika.
 - **PDF-raportti:** yhteenveto, EKG-liuskat (oiremerkinnät, sarjat, parit, lisälyöntiesimerkit ja tuntinäytteet) ja koko tallenne.
 - **Trendit**, **roskakori** (30 päivän säilytys) ja **asetukset** selaimessa.
@@ -171,6 +187,7 @@ openholter/
   sessions.py    tallenteen purku aikalinjaksi, harvennus, yhteenvedot
   beats.py       R-piikit ja lisälyöntien luokittelu EKG:stä
   analysis.py    analyysiprosessi: asento, lisälyönnit, HRV, asennoittain ja tunneittain
+  marks.py       löydöksiin käsin tehdyt merkinnät (varma, häiriö)
   posture.py     kalibrointi ja asentojen luokittelu
   report.py      PDF-raportti (reportlab)
   validation.py  MIT-BIH-validointi (omat WFDB-lukijat)
@@ -180,6 +197,8 @@ openholter/
   power.py       lepotilan esto macOS:ssä, Windowsissa ja Linuxissa
   simulator.py   synteettinen H10 kehitystä varten (sama tavuformaatti kuin oikealla vyöllä)
   static/        käyttöliittymä (ei käännösvaihetta, ei CDN:ää); i18n.js + i18n-en.js kieliä varten
+design/          kaikkien pintojen yhteiset värit, koot ja kestot (tokens.json)
+device/          pyöreä ESP32-S3-nauhuri: laiteohjelmisto, käyttöliittymä ja simulaattori
 scripts/         deploy, LaunchAgentin asennus ja poisto, Blender-skripti 3D-hahmolle
 tests/           protokollan, tallennuksen, analyysin ja raportin testit
 docs/            validointiraportti ja tulokset
@@ -233,7 +252,7 @@ ja Bluetooth-katkon. Lisälyöntien todelliset ajat tallentuvat tiedostoon `simu
 
 Sovellus asuu valikkorivillä (EKG-käyrän kuvake). Sieltä näkee tilan ja avaa tallenteiden kansion ja lokin.
 Tallenteet tallentuvat kansioon `~/Library/Application Support/OpenHolter` (tai `~/openholter-data`, jos se on jo olemassa).
-Käyttöliittymä näkyy oletuksena vain tällä koneella (`"host": "127.0.0.1"` tiedostossa `config.json` tallenteiden kansiossa). Puhelimella käyttöä (osoite ja salasana) ei vielä voi ottaa käyttöön sovelluksesta; se tulee myöhempään versioon.
+Mac-sovellus näkyy aina vain tällä koneella, eikä siinä ole lähiverkkotilaa. Jos haluat käyttää OpenHolteria puhelimen selaimella kotiverkossa, asenna se taustapalveluna (alla).
 
 Windows-sovellus on tulossa. Siihen asti Windowsilla asennetaan Pythonin kautta (alla).
 
@@ -269,6 +288,9 @@ HR-rivit. Odotettu tulos on noin 130 ECG-näytettä/s ja 50 ACC-näytettä/s.
 ```
 
 Salasanasta tallennetaan vain PBKDF2-tiiviste tiedostoon `~/openholter-data/config.json` (oikeudet 600).
+Taustapalvelu on tarkoitettu käytettäväksi selaimella kotiverkossa, joten se näkyy oletuksena lähiverkossa
+(`"host": "0.0.0.0"`). Aseta salasana; ilman sitä kuka tahansa samassa verkossa näkee tallenteet. Pelkästään
+tällä koneella käyttöön: `"host": "127.0.0.1"` tiedostossa `config.json`.
 
 **5. Taustapalvelu:**
 
@@ -431,7 +453,7 @@ lepotila järjestelmän asetuksista.
 | `release_unworn_s` / `rest_after_release_s` | `120` / `180` | riisuttu vyö vapautetaan 2 min jälkeen ja jätetään 3 min rauhaan, jotta se menee lepoon eikä paristo kulu; `0` = ei koskaan |
 | `prevent_sleep` | `"always"` | `always` / `recording` / `never` |
 | `analysis_time` | `"12:00"` | päivittäinen analyysi päättyneille tallenteille, `""` = vain painikkeesta |
-| `host` / `port` | `0.0.0.0` / `8765` | **älä avaa porttia internetiin** (ei porttiohjausta reitittimeen) |
+| `host` / `port` | `0.0.0.0` / `8765` | taustapalvelu näkyy kotiverkossa, aseta salasana; `127.0.0.1` = vain tämä kone. Mac-sovellus on aina vain tällä koneella. **Älä avaa porttia internetiin** (ei porttiohjausta reitittimeen). |
 
 Käyttöliittymän kieli valitaan selainkohtaisesti (FI/EN yläpalkissa).
 
@@ -460,7 +482,9 @@ OpenHolter on vapaa ohjelma: sitä saa käyttää, muokata ja jakaa
 [GNU Affero General Public License v3.0 tai uudemman](LICENSE) (AGPL-3.0-or-later) ehdoin.
 Jos ajat muokattua versiota palveluna verkossa, myös sen lähdekoodi on annettava käyttäjien saataville.
 
-Kolmannen osapuolen osat: three.js (MIT, ks. `openholter/static/vendor/three.LICENSE`).
+Kolmannen osapuolen osat: three.js (MIT, ks. `openholter/static/vendor/three.LICENSE`), Lucide-kuvakkeet (ISC, ks.
+`openholter/static/LICENSE-lucide.txt`) ja Montserrat-kirjaintyyppi (SIL OFL, ks. `openholter/static/fonts/OFL.txt`).
+Pyöreän nauhurin osat on lueteltu tiedostossa [device/THIRD_PARTY.md](device/THIRD_PARTY.md).
 
 **Kaupallinen lisenssi.** Jos AGPL:n ehdot eivät sovi käyttöösi (esim. suljettu tuote tai palvelu),
 kaupallinen lisenssi on mahdollinen: ota yhteyttä tekijään (Joonas Wilska, joonas@wilska.fi).

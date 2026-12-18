@@ -7,6 +7,37 @@ Tallenteet analysoidaan aina raakadatasta, joten uusi analyysiversio koskee myö
 
 Luvut ovat herkkyys / osuvuus. Heikentyneet tulokset kerrotaan yhtä tarkasti kuin parantuneet. Menetelmä ja tallennekohtaiset taulukot: [docs/VALIDATION.md](docs/VALIDATION.md).
 
+## 0.8.0: Hyvää joulua! Uusi ilme ja oma nauhuri
+
+**Analyysiversio 8:** vähemmän vääriä lisälyöntejä häiriöisessä EKG:ssä. VES- ja SVES-määrät voivat muuttua. Vanhat tallenteet analysoidaan uudelleen automaattisesti.
+
+**Pyöreä nauhuri (beta)**
+- Pienen erillisen EKG-nauhurin lähdekoodi on nyt kansiossa [`device/`](device/README.fi.md). Se toimii Wavesharen ESP32-S3-Touch-AMOLED-1.75C-levyllä, joka on valmis kehityslevy pyöreällä kosketusnäytöllä. Nauhoittaa voi siis myös liikkeellä ilman, että tietokone on lähellä.
+- Laite näyttää EKG:n ja sykkeen, merkitsee oireet ja tallentaa mittauksen omaan muistiinsa. USB-kaapelilla se näkyy levynä, ja tallenteen kansion voi vetää OpenHolteriin.
+- Laiteohjelmisto käännetään ja asennetaan itse. Käyttöliittymä on toistaiseksi vain suomeksi. Akunkestoa ei vielä ilmoiteta: kokemukset ovat tervetulleita.
+
+**Uusi ilme**
+- Kaikille pinnoille yhteinen design-system: työpöytäsovellus, selain ja pyöreä nauhuri käyttävät samoja värejä, kirjaintyyliä, liikettä ja sanoja. [Miten se tehtiin](docs/DESIGN.fi.md).
+- Live-näkymä, tallenteet, tallenteen sivu, asetukset, asennon kalibrointi ja PDF-raportti on piirretty uudelleen. Asetuksista voi valita teeman (automaattinen, tumma, vaalea), silmiä säästävän tilan, ruutujen tyylin ja taustan.
+
+**Lisälyönnit häiriöisessä EKG:ssä**
+- Kaksi uutta tarkistusta jättää pois löydökset, jotka ovat todennäköisesti häiriötä: häiriö viereisten lyöntien ympärillä ja muoto, joka esiintyy vain kerran. Kolmantena tarkistuksena käytetään vyön omia RR-välejä. Suodattimen voi ottaa pois asetuksista.
+- **Mikä parani ja mikä heikkeni:** MIT-BIH-aineistossa VES 82,4 / 90,8 % → 80,6 / 92,1 %, eli vääriä merkintöjä on vähemmän, mutta noin 2 prosenttiyksikköä oikeista VES-lyönneistä jää pois. SVES ei muutu (32,9 / 69,4 %). Voimakkaassa häiriössä moni merkintä on yhä väärä, ja lihashäiriössä (6 dB) VES-herkkyys laski 11 prosenttiyksikköä. Tälle versiolle ei ole puhdasta testiä, eikä INCART-, SVDB- ja AFDB-aineistoja ajettu uudelleen. Ks. [validointi](docs/VALIDATION.md).
+- **Merkintöjen tarkistus käsin:** merkitse EKG:n tarkastelussa löydös varmaksi tai häiriöksi, ja näkymä siirtyy seuraavaan. Samanmuotoisia voi ehdottaa häiriöksi yhdellä kertaa. Määrät ja PDF-raportti noudattavat merkintöjäsi, ja raportti kertoo, onko tulos tarkistettu.
+- Lisälyönnit tunnissa lasketaan ajalta, jolloin signaali oli arviointiin riittävän puhdas.
+
+**Tallenteiden tuonti**
+- Tallenteen voi tuoda ZIP-tiedostona tai kansiona, yhden tai useita kerralla: Tallenteet-sivun painikkeella, vetämällä sovellukseen tai komennolla `python -m openholter import`.
+- Tallenne kertoo, millä se on tehty. Simuloidussa tallenteessa lukee "Demo", ja jos laitteen kelloa ei ollut asetettu, kellonajat merkitään arvioiksi.
+
+**Muut muutokset**
+- **Asento toimii ilman kalibrointia.** Vyö istuu kaikilla samoin päin, joten sisäänrakennettuja akseleita käytetään, kunnes kalibroit. Ylösalaisin puettu vyö tunnistetaan.
+- **Merkitse oire** korvaa "Tunsin lisälyönnin" -painikkeen, ja merkinnän voi perua viiden sekunnin ajan.
+- **Vyön haun voi ottaa pois** asetuksista, jolloin vyö on vapaana toiselle tallentimelle.
+- Mac-sovellus näkyy aina vain tällä koneella. Taustapalvelu varoittaa lokissa, jos se näkyy lähiverkossa ilman salasanaa.
+
+**Tulossa:** iPhone-nauhuri, joka toimii yhdessä tietokoneen OpenHolterin kanssa.
+
 ## 0.7.0: Mac-sovellus, vaalea teema, tarkempi sykevälivaihtelu
 
 **Analyysiversio 7:** lisälyöntien määrät ja luokat eivät muutu. Sykevälivaihtelu (RMSSD, SDNN) lasketaan uudella tavalla, joten sen luvut voivat muuttua erityisesti jaksoissa, joissa on paljon lisälyöntejä. Vanhat tallenteet analysoidaan uudelleen automaattisesti.

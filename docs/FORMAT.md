@@ -18,7 +18,7 @@ muodossa `VVVV-KK-PP_hhmmss`.
   meta.json            tallenteen tiedot, kirjoitetaan uudelleen kokonaan jokaisen muutoksen jälkeen
   chunk-0000.rec.gz    raakadata, yksi tiedosto tallennustuntia kohden
   chunk-0001.rec.gz
-  phone.jsonl          valinnainen: tallentimen oma tapahtumaloki
+  recorder.jsonl       valinnainen: tallentimen oma tapahtumaloki (vanhemmissa phone.jsonl)
   cache/               OpenHolterin johdettua dataa, voi poistaa
 ```
 
@@ -69,6 +69,7 @@ lohkon. Aloita uusi chunk-tiedosto tunnin välein ja lisää sen nimi `meta.json
   "device": {"name": "Polar H10 1234ABCD", "address": "…", "model": "…", "firmware": "…", "battery": 87,
              "features": ["ecg", "acc"]},
   "settings": {"ecg_sample_rate": 130, "acc_sample_rate": 50, "acc_range_g": 4, "acc_resolution": 16},
+  "recorder": {"kind": "desktop", "app_version": "0.8.0", "hardware": "arm64", "os": "macOS-15.6-arm64"},
   "connections": [
     {"conn": 0, "connected_at": "…", "connected_wall_ns": 0, "disconnected_at": "…",
      "disconnected_wall_ns": 0, "reason": "session closed"}
@@ -86,11 +87,12 @@ lohkon. Aloita uusi chunk-tiedosto tunnin välein ja lisää sen nimi `meta.json
 | `format` | muodon versio, nyt `1` |
 | `state` | `recording` tai `closed`. Vain suljetun tallenteen voi tuoda. |
 | `started_*`, `ended_*` | alku ja loppu ISO 8601 -aikana ja Unix-nanosekunteina. Keskeneräisessä tallenteessa `ended_*` on `null`. |
-| `end_reason` | vapaa teksti, esimerkiksi `manual stop` |
+| `end_reason` | vapaa teksti. OpenHolter suomentaa tunnetut syyt (`manual stop`, `user`, `strap not seen for N min`, `no skin contact`, `write error`, `storage full`, `interrupted`) ja näyttää muut sellaisenaan. |
 | `manual_start` | aloitettiinko tallennus käsin vai automaattisesti |
 | `device` | vyön tiedot, kaikki kentät valinnaisia |
 | `settings` | näytetaajuudet, joilla mittaukset käynnistettiin. Analyysi käyttää `ecg_sample_rate`- ja `acc_sample_rate`-arvoja. |
 | `connections` | yksi rivi jokaista Bluetooth-yhteyttä kohden. Numero `conn` vastaa tietueiden `conn`-kenttää. Avoimen yhteyden `disconnected_*` ja `reason` ovat `null`. |
+| `recorder` | millä tallenne tehtiin. `kind` on `desktop` (OpenHolter tietokoneella), `ios` (iPhone-sovellus) tai `esp32` (oma tallennin). `app_version`, `hardware` ja `os` ovat vapaata tekstiä. Jos kenttä puuttuu, OpenHolter päättelee lajin: `phone`-objekti tarkoittaa iPhonea, `"recorder": "openholter-band…"`-merkkijono ESP32-tallenninta ja muuten tietokonetta. |
 | `events` | tapahtumat. `kind: "symptom"` on oiremerkintä, jolla voi olla `note`. Muut lajit (esim. `resumed`) ovat tiedoksi. |
 | `chunks` | chunk-tiedostot aikajärjestyksessä |
 
@@ -100,15 +102,18 @@ kirjoitetaan `null`-arvoina eikä niitä jätetä pois.
 Tallennin voi lisätä omia kenttiään. OpenHolter ohittaa kentät, joita se ei tunne. Esimerkiksi puhelimella tehdyssä
 tallenteessa voi olla `phone`-objekti, jossa on tallentimen tilastoja.
 
-## `phone.jsonl` (valinnainen)
+## `recorder.jsonl` (valinnainen)
 
 Tallentimen oma tapahtumaloki, yksi JSON-objekti riviä kohden. Jokaisella rivillä on vähintään `kind`, `t` (ISO 8601)
 ja `wall_ns`. Analyysi ei käytä tätä tiedostoa. Se säilytetään tuonnissa, jotta tallentimen ongelmia voi selvittää
-jälkikäteen.
+jälkikäteen. Vanhemmissa puhelintallenteissa sama loki on nimellä `phone.jsonl`.
 
 ## Tuonti
 
-OpenHolter tuo zip-tiedoston, jossa on täsmälleen yksi tallennekansio (Tallenteet-sivun Tuo tallenne -painike, zipin
-raahaus sivulle tai `python -m openholter import tiedosto.zip`). Zipistä otetaan vain `meta.json`, `phone.jsonl` ja
-chunk-tiedostot. Tuonti hylätään, jos tallenne on jo olemassa, se on yhä käynnissä (`state` ei ole `closed`) tai
-jokin `chunks`-listan tiedosto puuttuu.
+OpenHolter tuo zip-tiedoston tai kansion (Tallenteet-sivun Tuo tallenne- ja Tuo kansio -painikkeet, raahaus mihin
+tahansa sovelluksen kohtaan tai `python -m openholter import polku`). Zipissä tai kansiossa voi olla yksi tallennekansio,
+sama kerran sisäkkäin tai useita tallenteita, esimerkiksi tallentimen koko `sessions`-kansio. Jokainen kansio, jossa on
+`meta.json`, on yksi tallenne, ja sen tunnus luetaan `meta.json`-tiedostosta. Kansion nimellä ei ole väliä, joten
+uudelleen nimetty kansio ("… 2") kelpaa. Mukaan otetaan vain `meta.json`, `recorder.jsonl`, `phone.jsonl` ja
+chunk-tiedostot. Jo tuodut tallenteet ohitetaan. Tallenne hylätään, jos se on yhä käynnissä (`state` ei ole `closed`)
+tai jokin `chunks`-listan tiedosto puuttuu. Lopuksi näytetään yksi yhteenveto kaikista.

@@ -1,0 +1,5345 @@
+{
+ "openholter_version": "0.7.0",
+ "analysis_version": 8,
+ "database": "MIT-BIH Arrhythmia Database 1.0.0 (PhysioNet)",
+ "fs_hz": 130.0,
+ "tolerance_s": 0.15,
+ "start_s": 300.0,
+ "end_excluded_s": 60.0,
+ "summary": {
+  "records": 48,
+  "records_class_stats": 44,
+  "subgroups": {
+   "V": {
+    "isolated": {
+     "ref": 4151,
+     "found": 3746,
+     "se": 90.24
+    },
+    "typical": {
+     "ref": 2783,
+     "found": 2653,
+     "se": 95.33
+    }
+   },
+   "S": {
+    "isolated": {
+     "ref": 632,
+     "found": 462,
+     "se": 73.1
+    },
+    "typical": {
+     "ref": 378,
+     "found": 340,
+     "se": 89.95
+    }
+   }
+  },
+  "qrs": {
+   "ref": 87521,
+   "tp": 87416,
+   "fn": 105,
+   "fp": 227,
+   "usable": 87301,
+   "se": 99.88,
+   "ppv": 99.74,
+   "usable_pct": 99.75
+  },
+  "confusion": {
+   "N": {
+    "ves": 212,
+    "sves": 157,
+    "premature": 0,
+    "none": 71495
+   },
+   "S": {
+    "ves": 101,
+    "sves": 761,
+    "premature": 0,
+    "none": 1454
+   },
+   "V": {
+    "ves": 4591,
+    "sves": 149,
+    "premature": 0,
+    "none": 956
+   },
+   "F": {
+    "ves": 20,
+    "sves": 0,
+    "premature": 0,
+    "none": 592
+   },
+   "Q": {
+    "ves": 2,
+    "sves": 0,
+    "premature": 0,
+    "none": 13
+   }
+  },
+  "unmatched_events": {
+   "ves": 59,
+   "sves": 29,
+   "premature": 0
+  },
+  "morphology_only_ves": {
+   "N": 21,
+   "S": 1,
+   "V": 472,
+   "F": 5,
+   "Q": 0,
+   "-": 4
+  },
+  "veb": {
+   "ref": 5696,
+   "found_any": 4740,
+   "found_as_ves": 4591,
+   "se_any": 83.22,
+   "se": 80.6,
+   "pred": 4985,
+   "ppv": 92.1
+  },
+  "sveb": {
+   "ref": 2316,
+   "found_any": 862,
+   "found_as_sves": 761,
+   "se_any": 37.22,
+   "se": 32.86,
+   "pred": 1096,
+   "ppv": 69.43
+  },
+  "ectopic": {
+   "ref": 8012,
+   "found": 5602,
+   "se": 69.92,
+   "pred": 6081,
+   "ppv": 92.45,
+   "false_on_normal": 369,
+   "false_no_beat": 88
+  },
+  "af": {
+   "ref_beats": 9808,
+   "det_beats": 12116,
+   "both": 9163,
+   "episodes": 35,
+   "ref_episodes": 128,
+   "det_s": 8787.6,
+   "se": 93.42,
+   "ppv": 75.63,
+   "records_with_ref": 7,
+   "records_with_det": 10,
+   "records_with_det_no_ref": 3
+  },
+  "runs": {
+   "ref": 231,
+   "ref_S": 173,
+   "ref_V": 48,
+   "ref_found": 34,
+   "ref_S_found": 20,
+   "ref_V_found": 14,
+   "det": 58,
+   "det_true": 34,
+   "se": 14.72,
+   "se_S": 11.56,
+   "se_V": 29.17,
+   "ppv": 58.62
+  },
+  "without_af_records": {
+   "records": 37,
+   "veb_se": 79.3,
+   "veb_ppv": 96.79,
+   "sveb_se": 32.84,
+   "sveb_ppv": 74.85
+  }
+ },
+ "summary_ds1": {
+  "records": 22,
+  "records_class_stats": 22,
+  "subgroups": {
+   "V": {
+    "isolated": {
+     "ref": 1838,
+     "found": 1735,
+     "se": 94.4
+    },
+    "typical": {
+     "ref": 1222,
+     "found": 1199,
+     "se": 98.12
+    }
+   },
+   "S": {
+    "isolated": {
+     "ref": 347,
+     "found": 298,
+     "se": 85.88
+    },
+    "typical": {
+     "ref": 225,
+     "found": 219,
+     "se": 97.33
+    }
+   }
+  },
+  "qrs": {
+   "ref": 40686,
+   "tp": 40612,
+   "fn": 74,
+   "fp": 99,
+   "usable": 40586,
+   "se": 99.82,
+   "ppv": 99.76,
+   "usable_pct": 99.75
+  },
+  "confusion": {
+   "N": {
+    "ves": 122,
+    "sves": 33,
+    "premature": 0,
+    "none": 36324
+   },
+   "S": {
+    "ves": 73,
+    "sves": 563,
+    "premature": 0,
+    "none": 124
+   },
+   "V": {
+    "ves": 2481,
+    "sves": 63,
+    "premature": 0,
+    "none": 565
+   },
+   "F": {
+    "ves": 20,
+    "sves": 0,
+    "premature": 0,
+    "none": 310
+   },
+   "Q": {
+    "ves": 1,
+    "sves": 0,
+    "premature": 0,
+    "none": 7
+   }
+  },
+  "unmatched_events": {
+   "ves": 39,
+   "sves": 27,
+   "premature": 0
+  },
+  "morphology_only_ves": {
+   "N": 4,
+   "S": 1,
+   "V": 300,
+   "F": 5,
+   "Q": 0,
+   "-": 3
+  },
+  "veb": {
+   "ref": 3109,
+   "found_any": 2544,
+   "found_as_ves": 2481,
+   "se_any": 81.83,
+   "se": 79.8,
+   "pred": 2736,
+   "ppv": 90.68
+  },
+  "sveb": {
+   "ref": 760,
+   "found_any": 636,
+   "found_as_sves": 563,
+   "se_any": 83.68,
+   "se": 74.08,
+   "pred": 686,
+   "ppv": 82.07
+  },
+  "ectopic": {
+   "ref": 3869,
+   "found": 3180,
+   "se": 82.19,
+   "pred": 3422,
+   "ppv": 93.51,
+   "false_on_normal": 155,
+   "false_no_beat": 66
+  },
+  "af": {
+   "ref_beats": 2720,
+   "det_beats": 2835,
+   "both": 2720,
+   "episodes": 4,
+   "ref_episodes": 26,
+   "det_s": 1760.4,
+   "se": 100.0,
+   "ppv": 95.94,
+   "records_with_ref": 2,
+   "records_with_det": 2,
+   "records_with_det_no_ref": 0
+  },
+  "runs": {
+   "ref": 61,
+   "ref_S": 20,
+   "ref_V": 32,
+   "ref_found": 28,
+   "ref_S_found": 17,
+   "ref_V_found": 11,
+   "det": 44,
+   "det_true": 28,
+   "se": 45.9,
+   "se_S": 85.0,
+   "se_V": 34.38,
+   "ppv": 63.64
+  },
+  "without_af_records": {
+   "records": 20,
+   "veb_se": 79.3,
+   "veb_ppv": 96.64,
+   "sveb_se": 84.43,
+   "sveb_ppv": 82.36
+  }
+ },
+ "summary_ds2": {
+  "records": 22,
+  "records_class_stats": 22,
+  "subgroups": {
+   "V": {
+    "isolated": {
+     "ref": 2313,
+     "found": 2011,
+     "se": 86.94
+    },
+    "typical": {
+     "ref": 1561,
+     "found": 1454,
+     "se": 93.15
+    }
+   },
+   "S": {
+    "isolated": {
+     "ref": 285,
+     "found": 164,
+     "se": 57.54
+    },
+    "typical": {
+     "ref": 153,
+     "found": 121,
+     "se": 79.08
+    }
+   }
+  },
+  "qrs": {
+   "ref": 39817,
+   "tp": 39788,
+   "fn": 29,
+   "fp": 107,
+   "usable": 39699,
+   "se": 99.93,
+   "ppv": 99.73,
+   "usable_pct": 99.7
+  },
+  "confusion": {
+   "N": {
+    "ves": 90,
+    "sves": 124,
+    "premature": 0,
+    "none": 35171
+   },
+   "S": {
+    "ves": 28,
+    "sves": 198,
+    "premature": 0,
+    "none": 1330
+   },
+   "V": {
+    "ves": 2110,
+    "sves": 86,
+    "premature": 0,
+    "none": 391
+   },
+   "F": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0,
+    "none": 282
+   },
+   "Q": {
+    "ves": 1,
+    "sves": 0,
+    "premature": 0,
+    "none": 6
+   }
+  },
+  "unmatched_events": {
+   "ves": 20,
+   "sves": 2,
+   "premature": 0
+  },
+  "morphology_only_ves": {
+   "N": 17,
+   "S": 0,
+   "V": 172,
+   "F": 0,
+   "Q": 0,
+   "-": 1
+  },
+  "veb": {
+   "ref": 2587,
+   "found_any": 2196,
+   "found_as_ves": 2110,
+   "se_any": 84.89,
+   "se": 81.56,
+   "pred": 2249,
+   "ppv": 93.82
+  },
+  "sveb": {
+   "ref": 1556,
+   "found_any": 226,
+   "found_as_sves": 198,
+   "se_any": 14.52,
+   "se": 12.72,
+   "pred": 410,
+   "ppv": 48.29
+  },
+  "ectopic": {
+   "ref": 4143,
+   "found": 2422,
+   "se": 58.46,
+   "pred": 2659,
+   "ppv": 91.09,
+   "false_on_normal": 214,
+   "false_no_beat": 22
+  },
+  "af": {
+   "ref_beats": 7088,
+   "det_beats": 9281,
+   "both": 6443,
+   "episodes": 31,
+   "ref_episodes": 102,
+   "det_s": 7027.2,
+   "se": 90.9,
+   "ppv": 69.42,
+   "records_with_ref": 5,
+   "records_with_det": 8,
+   "records_with_det_no_ref": 3
+  },
+  "runs": {
+   "ref": 170,
+   "ref_S": 153,
+   "ref_V": 16,
+   "ref_found": 6,
+   "ref_S_found": 3,
+   "ref_V_found": 3,
+   "det": 14,
+   "det_true": 6,
+   "se": 3.53,
+   "se_S": 1.96,
+   "se_V": 18.75,
+   "ppv": 42.86
+  },
+  "without_af_records": {
+   "records": 17,
+   "veb_se": 79.29,
+   "veb_ppv": 96.98,
+   "sveb_se": 6.95,
+   "sveb_ppv": 48.09
+  }
+ },
+ "ds1_records": [
+  "101",
+  "106",
+  "108",
+  "109",
+  "112",
+  "114",
+  "115",
+  "116",
+  "118",
+  "119",
+  "122",
+  "124",
+  "201",
+  "203",
+  "205",
+  "207",
+  "208",
+  "209",
+  "215",
+  "220",
+  "223",
+  "230"
+ ],
+ "ds2_records": [
+  "100",
+  "103",
+  "105",
+  "111",
+  "113",
+  "117",
+  "121",
+  "123",
+  "200",
+  "202",
+  "210",
+  "212",
+  "213",
+  "214",
+  "219",
+  "221",
+  "222",
+  "228",
+  "231",
+  "232",
+  "233",
+  "234"
+ ],
+ "records": [
+  {
+   "record": "100",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.9,
+   "qrs": {
+    "ref": 1823,
+    "tp": 1823,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1823
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1794
+    },
+    "S": {
+     "ves": 0,
+     "sves": 28,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 1,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      1,
+      1
+     ],
+     "typical": [
+      1,
+      1
+     ]
+    },
+    "S": {
+     "isolated": [
+      28,
+      28
+     ],
+     "typical": [
+      24,
+      24
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "101",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.78,
+   "qrs": {
+    "ref": 1463,
+    "tp": 1463,
+    "fn": 0,
+    "fp": 2,
+    "usable": 1463
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1458
+    },
+    "S": {
+     "ves": 0,
+     "sves": 2,
+     "premature": 0,
+     "none": 1
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      3,
+      2
+     ],
+     "typical": [
+      2,
+      2
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "102",
+   "lead": "V5",
+   "paced": true,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.75,
+   "qrs": {
+    "ref": 1748,
+    "tp": 1748,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1748
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 3,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1744
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "103",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.7,
+   "qrs": {
+    "ref": 1662,
+    "tp": 1662,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1662
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1660
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 1,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      2,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "104",
+   "lead": "V5",
+   "paced": true,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.85,
+   "qrs": {
+    "ref": 1783,
+    "tp": 1782,
+    "fn": 1,
+    "fp": 19,
+    "usable": 1782
+   },
+   "confusion": {
+    "N": {
+     "ves": 7,
+     "sves": 0,
+     "premature": 0,
+     "none": 89
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 32,
+     "sves": 20,
+     "premature": 0,
+     "none": 1634
+    }
+   },
+   "unmatched_events": {
+    "ves": 6,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 18,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 92,
+    "both": 0,
+    "episodes": 1,
+    "ref_episodes": 0,
+    "det_s": 74.4
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 1,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "105",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.56,
+   "qrs": {
+    "ref": 2070,
+    "tp": 2060,
+    "fn": 10,
+    "fp": 48,
+    "usable": 2050
+   },
+   "confusion": {
+    "N": {
+     "ves": 18,
+     "sves": 5,
+     "premature": 0,
+     "none": 2013
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 4,
+     "sves": 22,
+     "premature": 0,
+     "none": 3
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 1,
+     "sves": 0,
+     "premature": 0,
+     "none": 4
+    }
+   },
+   "unmatched_events": {
+    "ves": 9,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 5,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 1
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      29,
+      26
+     ],
+     "typical": [
+      28,
+      25
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "106",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.82,
+   "qrs": {
+    "ref": 1622,
+    "tp": 1622,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1621
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1196
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 377,
+     "sves": 29,
+     "premature": 0,
+     "none": 20
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      292,
+      291
+     ],
+     "typical": [
+      254,
+      253
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "107",
+   "lead": "MLII",
+   "paced": true,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.47,
+   "qrs": {
+    "ref": 1713,
+    "tp": 1713,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1713
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 50,
+     "sves": 1,
+     "premature": 0,
+     "none": 2
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 82,
+     "sves": 21,
+     "premature": 0,
+     "none": 1557
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 2,
+    "F": 0,
+    "Q": 15,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "108",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.98,
+   "qrs": {
+    "ref": 1411,
+    "tp": 1405,
+    "fn": 6,
+    "fp": 44,
+    "usable": 1404
+   },
+   "confusion": {
+    "N": {
+     "ves": 6,
+     "sves": 3,
+     "premature": 0,
+     "none": 1384
+    },
+    "S": {
+     "ves": 0,
+     "sves": 3,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 6,
+     "sves": 3,
+     "premature": 0,
+     "none": 4
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 5,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 1
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      11,
+      8
+     ],
+     "typical": [
+      10,
+      8
+     ]
+    },
+    "S": {
+     "isolated": [
+      3,
+      3
+     ],
+     "typical": [
+      3,
+      3
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "109",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.62,
+   "qrs": {
+    "ref": 2016,
+    "tp": 2016,
+    "fn": 0,
+    "fp": 0,
+    "usable": 2016
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1986
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 18,
+     "sves": 1,
+     "premature": 0,
+     "none": 11
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 5,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      30,
+      19
+     ],
+     "typical": [
+      8,
+      8
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "111",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.83,
+   "qrs": {
+    "ref": 1700,
+    "tp": 1699,
+    "fn": 1,
+    "fp": 0,
+    "usable": 1699
+   },
+   "confusion": {
+    "N": {
+     "ves": 12,
+     "sves": 0,
+     "premature": 0,
+     "none": 1687
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 1,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 10,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      1,
+      1
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "112",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.63,
+   "qrs": {
+    "ref": 2028,
+    "tp": 2028,
+    "fn": 0,
+    "fp": 0,
+    "usable": 2028
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2026
+    },
+    "S": {
+     "ves": 0,
+     "sves": 2,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      2,
+      2
+     ],
+     "typical": [
+      1,
+      1
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "113",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.58,
+   "qrs": {
+    "ref": 1446,
+    "tp": 1446,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1446
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1441
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 5
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      5,
+      0
+     ],
+     "typical": [
+      2,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 1281,
+    "both": 0,
+    "episodes": 7,
+    "ref_episodes": 0,
+    "det_s": 1276.2
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "114",
+   "lead": "V5",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.99,
+   "qrs": {
+    "ref": 1530,
+    "tp": 1530,
+    "fn": 0,
+    "fp": 3,
+    "usable": 1519
+   },
+   "confusion": {
+    "N": {
+     "ves": 3,
+     "sves": 0,
+     "premature": 0,
+     "none": 1483
+    },
+    "S": {
+     "ves": 2,
+     "sves": 0,
+     "premature": 0,
+     "none": 8
+    },
+    "V": {
+     "ves": 16,
+     "sves": 0,
+     "premature": 0,
+     "none": 14
+    },
+    "F": {
+     "ves": 2,
+     "sves": 0,
+     "premature": 0,
+     "none": 2
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 1,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 1,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      27,
+      16
+     ],
+     "typical": [
+      22,
+      13
+     ]
+    },
+    "S": {
+     "isolated": [
+      4,
+      2
+     ],
+     "typical": [
+      1,
+      1
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 1,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "115",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.71,
+   "qrs": {
+    "ref": 1571,
+    "tp": 1571,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1571
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1571
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "116",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.65,
+   "qrs": {
+    "ref": 1934,
+    "tp": 1914,
+    "fn": 20,
+    "fp": 2,
+    "usable": 1910
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1835
+    },
+    "S": {
+     "ves": 0,
+     "sves": 1,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 97,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 1,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      94,
+      93
+     ],
+     "typical": [
+      94,
+      93
+     ]
+    },
+    "S": {
+     "isolated": [
+      1,
+      1
+     ],
+     "typical": [
+      1,
+      1
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "117",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.88,
+   "qrs": {
+    "ref": 1232,
+    "tp": 1232,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1232
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1231
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      1,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "118",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.65,
+   "qrs": {
+    "ref": 1833,
+    "tp": 1833,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1833
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 2,
+     "premature": 0,
+     "none": 1739
+    },
+    "S": {
+     "ves": 0,
+     "sves": 73,
+     "premature": 0,
+     "none": 6
+    },
+    "V": {
+     "ves": 13,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      11,
+      11
+     ],
+     "typical": [
+      10,
+      10
+     ]
+    },
+    "S": {
+     "isolated": [
+      75,
+      71
+     ],
+     "typical": [
+      53,
+      53
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "119",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.68,
+   "qrs": {
+    "ref": 1596,
+    "tp": 1596,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1596
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 2,
+     "premature": 0,
+     "none": 1235
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 359,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      359,
+      359
+     ],
+     "typical": [
+      357,
+      357
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "121",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.98,
+   "qrs": {
+    "ref": 1488,
+    "tp": 1488,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1487
+   },
+   "confusion": {
+    "N": {
+     "ves": 2,
+     "sves": 0,
+     "premature": 0,
+     "none": 1484
+    },
+    "S": {
+     "ves": 0,
+     "sves": 1,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 1,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      1,
+      1
+     ],
+     "typical": [
+      1,
+      1
+     ]
+    },
+    "S": {
+     "isolated": [
+      1,
+      1
+     ],
+     "typical": [
+      1,
+      1
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "122",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.73,
+   "qrs": {
+    "ref": 1969,
+    "tp": 1969,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1969
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1969
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "123",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.91,
+   "qrs": {
+    "ref": 1216,
+    "tp": 1215,
+    "fn": 1,
+    "fp": 0,
+    "usable": 1215
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1213
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 2,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      3,
+      2
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "124",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.76,
+   "qrs": {
+    "ref": 1310,
+    "tp": 1310,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1310
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 1,
+     "premature": 0,
+     "none": 1240
+    },
+    "S": {
+     "ves": 0,
+     "sves": 2,
+     "premature": 0,
+     "none": 15
+    },
+    "V": {
+     "ves": 18,
+     "sves": 0,
+     "premature": 0,
+     "none": 29
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 5
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 1,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      16,
+      16
+     ],
+     "typical": [
+      14,
+      14
+     ]
+    },
+    "S": {
+     "isolated": [
+      2,
+      2
+     ],
+     "typical": [
+      1,
+      1
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 4,
+    "ref_S": 1,
+    "ref_V": 3,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "200",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.75,
+   "qrs": {
+    "ref": 2087,
+    "tp": 2083,
+    "fn": 4,
+    "fp": 10,
+    "usable": 2083
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1375
+    },
+    "S": {
+     "ves": 0,
+     "sves": 3,
+     "premature": 0,
+     "none": 24
+    },
+    "V": {
+     "ves": 604,
+     "sves": 7,
+     "premature": 0,
+     "none": 72
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 124,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      595,
+      569
+     ],
+     "typical": [
+      235,
+      224
+     ]
+    },
+    "S": {
+     "isolated": [
+      24,
+      3
+     ],
+     "typical": [
+      5,
+      1
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 819,
+    "both": 0,
+    "episodes": 8,
+    "ref_episodes": 0,
+    "det_s": 564.5
+   },
+   "runs": {
+    "ref": 5,
+    "ref_S": 0,
+    "ref_V": 5,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "201",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.78,
+   "qrs": {
+    "ref": 1446,
+    "tp": 1431,
+    "fn": 15,
+    "fp": 0,
+    "usable": 1431
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 8,
+     "premature": 0,
+     "none": 1114
+    },
+    "S": {
+     "ves": 65,
+     "sves": 26,
+     "premature": 0,
+     "none": 33
+    },
+    "V": {
+     "ves": 194,
+     "sves": 0,
+     "premature": 0,
+     "none": 4
+    },
+    "F": {
+     "ves": 2,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 83,
+    "F": 2,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      188,
+      187
+     ],
+     "typical": [
+      78,
+      78
+     ]
+    },
+    "S": {
+     "isolated": [
+      70,
+      58
+     ],
+     "typical": [
+      57,
+      51
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": true,
+   "af": {
+    "ref_beats": 406,
+    "det_beats": 447,
+    "both": 406,
+    "episodes": 3,
+    "ref_episodes": 3,
+    "det_s": 314.8
+   },
+   "runs": {
+    "ref": 7,
+    "ref_S": 1,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "202",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.81,
+   "qrs": {
+    "ref": 1783,
+    "tp": 1779,
+    "fn": 4,
+    "fp": 0,
+    "usable": 1775
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 1,
+     "premature": 0,
+     "none": 1711
+    },
+    "S": {
+     "ves": 5,
+     "sves": 13,
+     "premature": 0,
+     "none": 37
+    },
+    "V": {
+     "ves": 10,
+     "sves": 0,
+     "premature": 0,
+     "none": 5
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 2,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      14,
+      9
+     ],
+     "typical": [
+      12,
+      8
+     ]
+    },
+    "S": {
+     "isolated": [
+      24,
+      14
+     ],
+     "typical": [
+      18,
+      13
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": true,
+   "af": {
+    "ref_beats": 956,
+    "det_beats": 871,
+    "both": 809,
+    "episodes": 3,
+    "ref_episodes": 5,
+    "det_s": 555.0
+   },
+   "runs": {
+    "ref": 1,
+    "ref_S": 1,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "203",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.73,
+   "qrs": {
+    "ref": 2388,
+    "tp": 2364,
+    "fn": 24,
+    "fp": 37,
+    "usable": 2359
+   },
+   "confusion": {
+    "N": {
+     "ves": 110,
+     "sves": 0,
+     "premature": 0,
+     "none": 1903
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 272,
+     "sves": 0,
+     "premature": 0,
+     "none": 98
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 4
+    }
+   },
+   "unmatched_events": {
+    "ves": 8,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 3,
+    "S": 0,
+    "V": 10,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      195,
+      156
+     ],
+     "typical": [
+      102,
+      92
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": true,
+   "af": {
+    "ref_beats": 2314,
+    "det_beats": 2388,
+    "both": 2314,
+    "episodes": 1,
+    "ref_episodes": 23,
+    "det_s": 1445.6
+   },
+   "runs": {
+    "ref": 17,
+    "ref_S": 0,
+    "ref_V": 17,
+    "ref_found": 8,
+    "ref_S_found": 0,
+    "ref_V_found": 8,
+    "det": 19,
+    "det_true": 8
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "205",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.73,
+   "qrs": {
+    "ref": 2119,
+    "tp": 2119,
+    "fn": 0,
+    "fp": 0,
+    "usable": 2117
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2041
+    },
+    "S": {
+     "ves": 0,
+     "sves": 2,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 44,
+     "sves": 0,
+     "premature": 0,
+     "none": 21
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 11
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      21,
+      20
+     ],
+     "typical": [
+      19,
+      19
+     ]
+    },
+    "S": {
+     "isolated": [
+      2,
+      2
+     ],
+     "typical": [
+      2,
+      2
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 5,
+    "ref_S": 0,
+    "ref_V": 5,
+    "ref_found": 2,
+    "ref_S_found": 0,
+    "ref_V_found": 2,
+    "det": 2,
+    "det_true": 2
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "207",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.95,
+   "qrs": {
+    "ref": 1478,
+    "tp": 1477,
+    "fn": 1,
+    "fp": 5,
+    "usable": 1476
+   },
+   "confusion": {
+    "N": {
+     "ves": 2,
+     "sves": 1,
+     "premature": 0,
+     "none": 1369
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 4,
+     "sves": 0,
+     "premature": 0,
+     "none": 102
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 24,
+    "sves": 27,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 2
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      4,
+      4
+     ],
+     "typical": [
+      4,
+      4
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 4,
+    "det_true": 0
+   },
+   "vf_excluded_s": 143.0
+  },
+  {
+   "record": "208",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.65,
+   "qrs": {
+    "ref": 2346,
+    "tp": 2338,
+    "fn": 8,
+    "fp": 4,
+    "usable": 2337
+   },
+   "confusion": {
+    "N": {
+     "ves": 1,
+     "sves": 6,
+     "premature": 0,
+     "none": 1255
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2
+    },
+    "V": {
+     "ves": 697,
+     "sves": 0,
+     "premature": 0,
+     "none": 87
+    },
+    "F": {
+     "ves": 15,
+     "sves": 0,
+     "premature": 0,
+     "none": 281
+    },
+    "Q": {
+     "ves": 1,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 1,
+    "S": 0,
+    "V": 165,
+    "F": 2,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      275,
+      266
+     ],
+     "typical": [
+      10,
+      10
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 1,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 1,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "209",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.77,
+   "qrs": {
+    "ref": 2425,
+    "tp": 2425,
+    "fn": 0,
+    "fp": 2,
+    "usable": 2425
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 4,
+     "premature": 0,
+     "none": 2059
+    },
+    "S": {
+     "ves": 3,
+     "sves": 320,
+     "premature": 0,
+     "none": 38
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      1,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      104,
+      86
+     ],
+     "typical": [
+      58,
+      58
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 9,
+    "ref_S": 9,
+    "ref_V": 0,
+    "ref_found": 8,
+    "ref_S_found": 8,
+    "ref_V_found": 0,
+    "det": 8,
+    "det_true": 8
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "210",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.89,
+   "qrs": {
+    "ref": 2117,
+    "tp": 2111,
+    "fn": 6,
+    "fp": 2,
+    "usable": 2108
+   },
+   "confusion": {
+    "N": {
+     "ves": 1,
+     "sves": 0,
+     "premature": 0,
+     "none": 1944
+    },
+    "S": {
+     "ves": 6,
+     "sves": 0,
+     "premature": 0,
+     "none": 12
+    },
+    "V": {
+     "ves": 123,
+     "sves": 0,
+     "premature": 0,
+     "none": 23
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 8
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 2,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 9,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      114,
+      101
+     ],
+     "typical": [
+      64,
+      60
+     ]
+    },
+    "S": {
+     "isolated": [
+      13,
+      6
+     ],
+     "typical": [
+      10,
+      4
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": true,
+   "af": {
+    "ref_beats": 2059,
+    "det_beats": 2117,
+    "both": 2059,
+    "episodes": 1,
+    "ref_episodes": 9,
+    "det_s": 1445.6
+   },
+   "runs": {
+    "ref": 2,
+    "ref_S": 0,
+    "ref_V": 2,
+    "ref_found": 1,
+    "ref_S_found": 0,
+    "ref_V_found": 1,
+    "det": 1,
+    "det_true": 1
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "212",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.62,
+   "qrs": {
+    "ref": 2198,
+    "tp": 2198,
+    "fn": 0,
+    "fp": 0,
+    "usable": 2198
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2198
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "213",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.55,
+   "qrs": {
+    "ref": 2594,
+    "tp": 2594,
+    "fn": 0,
+    "fp": 0,
+    "usable": 2594
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2116
+    },
+    "S": {
+     "ves": 2,
+     "sves": 19,
+     "premature": 0,
+     "none": 4
+    },
+    "V": {
+     "ves": 32,
+     "sves": 0,
+     "premature": 0,
+     "none": 157
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 264
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 19,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      172,
+      24
+     ],
+     "typical": [
+      1,
+      1
+     ]
+    },
+    "S": {
+     "isolated": [
+      18,
+      17
+     ],
+     "typical": [
+      11,
+      11
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 2,
+    "ref_S": 0,
+    "ref_V": 1,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "214",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.72,
+   "qrs": {
+    "ref": 1801,
+    "tp": 1801,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1801
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1594
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 139,
+     "sves": 51,
+     "premature": 0,
+     "none": 14
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 1,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      186,
+      176
+     ],
+     "typical": [
+      184,
+      175
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 141,
+    "both": 0,
+    "episodes": 2,
+    "ref_episodes": 0,
+    "det_s": 111.3
+   },
+   "runs": {
+    "ref": 2,
+    "ref_S": 0,
+    "ref_V": 2,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "215",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.61,
+   "qrs": {
+    "ref": 2685,
+    "tp": 2685,
+    "fn": 0,
+    "fp": 0,
+    "usable": 2685
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 2558
+    },
+    "S": {
+     "ves": 0,
+     "sves": 2,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 103,
+     "sves": 2,
+     "premature": 0,
+     "none": 19
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 11,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      93,
+      84
+     ],
+     "typical": [
+      55,
+      55
+     ]
+    },
+    "S": {
+     "isolated": [
+      2,
+      2
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 1,
+    "ref_S": 0,
+    "ref_V": 1,
+    "ref_found": 1,
+    "ref_S_found": 0,
+    "ref_V_found": 1,
+    "det": 1,
+    "det_true": 1
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "217",
+   "lead": "MLII",
+   "paced": true,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.55,
+   "qrs": {
+    "ref": 1774,
+    "tp": 1773,
+    "fn": 1,
+    "fp": 2,
+    "usable": 1773
+   },
+   "confusion": {
+    "N": {
+     "ves": 10,
+     "sves": 0,
+     "premature": 0,
+     "none": 225
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 123,
+     "sves": 0,
+     "premature": 0,
+     "none": 17
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 13,
+     "sves": 0,
+     "premature": 0,
+     "none": 1386
+    }
+   },
+   "unmatched_events": {
+    "ves": 1,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 1,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      7,
+      6
+     ],
+     "typical": [
+      3,
+      3
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": true,
+   "af": {
+    "ref_beats": 329,
+    "det_beats": 394,
+    "both": 268,
+    "episodes": 1,
+    "ref_episodes": 24,
+    "det_s": 302.6
+   },
+   "runs": {
+    "ref": 1,
+    "ref_S": 0,
+    "ref_V": 1,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "219",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.71,
+   "qrs": {
+    "ref": 1699,
+    "tp": 1699,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1699
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 45,
+     "premature": 0,
+     "none": 1598
+    },
+    "S": {
+     "ves": 0,
+     "sves": 1,
+     "premature": 0,
+     "none": 6
+    },
+    "V": {
+     "ves": 37,
+     "sves": 0,
+     "premature": 0,
+     "none": 12
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 3,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      49,
+      37
+     ],
+     "typical": [
+      23,
+      21
+     ]
+    },
+    "S": {
+     "isolated": [
+      7,
+      1
+     ],
+     "typical": [
+      1,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": true,
+   "af": {
+    "ref_beats": 1360,
+    "det_beats": 1493,
+    "both": 1344,
+    "episodes": 4,
+    "ref_episodes": 10,
+    "det_s": 1217.1
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "220",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.74,
+   "qrs": {
+    "ref": 1625,
+    "tp": 1625,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1625
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 4,
+     "premature": 0,
+     "none": 1531
+    },
+    "S": {
+     "ves": 0,
+     "sves": 84,
+     "premature": 0,
+     "none": 6
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      34,
+      32
+     ],
+     "typical": [
+      27,
+      27
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 9,
+    "ref_S": 9,
+    "ref_V": 0,
+    "ref_found": 9,
+    "ref_S_found": 9,
+    "ref_V_found": 0,
+    "det": 9,
+    "det_true": 9
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "221",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.9,
+   "qrs": {
+    "ref": 1944,
+    "tp": 1944,
+    "fn": 0,
+    "fp": 1,
+    "usable": 1944
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1629
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 305,
+     "sves": 0,
+     "premature": 0,
+     "none": 10
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 2,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      305,
+      300
+     ],
+     "typical": [
+      282,
+      277
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": true,
+   "af": {
+    "ref_beats": 1881,
+    "det_beats": 1944,
+    "both": 1881,
+    "episodes": 1,
+    "ref_episodes": 12,
+    "det_s": 1445.6
+   },
+   "runs": {
+    "ref": 2,
+    "ref_S": 0,
+    "ref_V": 2,
+    "ref_found": 1,
+    "ref_S_found": 0,
+    "ref_V_found": 1,
+    "det": 1,
+    "det_true": 1
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "222",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.94,
+   "qrs": {
+    "ref": 2018,
+    "tp": 2018,
+    "fn": 0,
+    "fp": 14,
+    "usable": 2018
+   },
+   "confusion": {
+    "N": {
+     "ves": 55,
+     "sves": 71,
+     "premature": 0,
+     "none": 1683
+    },
+    "S": {
+     "ves": 14,
+     "sves": 96,
+     "premature": 0,
+     "none": 99
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 5,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 2,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      147,
+      86
+     ],
+     "typical": [
+      76,
+      62
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": true,
+   "af": {
+    "ref_beats": 832,
+    "det_beats": 615,
+    "both": 350,
+    "episodes": 5,
+    "ref_episodes": 66,
+    "det_s": 411.9
+   },
+   "runs": {
+    "ref": 6,
+    "ref_S": 6,
+    "ref_V": 0,
+    "ref_found": 3,
+    "ref_S_found": 3,
+    "ref_V_found": 0,
+    "det": 11,
+    "det_true": 3
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "223",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.58,
+   "qrs": {
+    "ref": 2113,
+    "tp": 2113,
+    "fn": 0,
+    "fp": 0,
+    "usable": 2113
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 2,
+     "premature": 0,
+     "none": 1594
+    },
+    "S": {
+     "ves": 3,
+     "sves": 46,
+     "premature": 0,
+     "none": 15
+    },
+    "V": {
+     "ves": 263,
+     "sves": 28,
+     "premature": 0,
+     "none": 154
+    },
+    "F": {
+     "ves": 1,
+     "sves": 0,
+     "premature": 0,
+     "none": 7
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 1,
+    "V": 25,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      221,
+      205
+     ],
+     "typical": [
+      185,
+      185
+     ]
+    },
+    "S": {
+     "isolated": [
+      45,
+      35
+     ],
+     "typical": [
+      19,
+      19
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 7,
+    "ref_S": 0,
+    "ref_V": 6,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "228",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.91,
+   "qrs": {
+    "ref": 1633,
+    "tp": 1630,
+    "fn": 3,
+    "fp": 21,
+    "usable": 1560
+   },
+   "confusion": {
+    "N": {
+     "ves": 2,
+     "sves": 0,
+     "premature": 0,
+     "none": 1339
+    },
+    "S": {
+     "ves": 1,
+     "sves": 1,
+     "premature": 0,
+     "none": 1
+    },
+    "V": {
+     "ves": 214,
+     "sves": 0,
+     "premature": 0,
+     "none": 75
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 4,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 8,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      289,
+      214
+     ],
+     "typical": [
+      275,
+      206
+     ]
+    },
+    "S": {
+     "isolated": [
+      3,
+      2
+     ],
+     "typical": [
+      2,
+      2
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "230",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.6,
+   "qrs": {
+    "ref": 1778,
+    "tp": 1778,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1778
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1778
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "231",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.72,
+   "qrs": {
+    "ref": 1217,
+    "tp": 1217,
+    "fn": 0,
+    "fp": 0,
+    "usable": 1217
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1217
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 1,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 0,
+    "ref_S": 0,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "232",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 1.46,
+   "qrs": {
+    "ref": 1427,
+    "tp": 1427,
+    "fn": 0,
+    "fp": 11,
+    "usable": 1427
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 1,
+     "premature": 0,
+     "none": 305
+    },
+    "S": {
+     "ves": 0,
+     "sves": 32,
+     "premature": 0,
+     "none": 1089
+    },
+    "V": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    },
+    "S": {
+     "isolated": [
+      8,
+      2
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 145,
+    "ref_S": 145,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "233",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.56,
+   "qrs": {
+    "ref": 2460,
+    "tp": 2460,
+    "fn": 0,
+    "fp": 0,
+    "usable": 2459
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 1791
+    },
+    "S": {
+     "ves": 0,
+     "sves": 4,
+     "premature": 0,
+     "none": 0
+    },
+    "V": {
+     "ves": 634,
+     "sves": 6,
+     "premature": 0,
+     "none": 19
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 6
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 4,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      551,
+      547
+     ],
+     "typical": [
+      452,
+      452
+     ]
+    },
+    "S": {
+     "isolated": [
+      4,
+      4
+     ],
+     "typical": [
+      3,
+      3
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 4,
+    "ref_S": 0,
+    "ref_V": 4,
+    "ref_found": 1,
+    "ref_S_found": 0,
+    "ref_V_found": 1,
+    "det": 1,
+    "det_true": 1
+   },
+   "vf_excluded_s": 0
+  },
+  {
+   "record": "234",
+   "lead": "MLII",
+   "paced": false,
+   "duration_s": 1805.6,
+   "elapsed_s": 0.74,
+   "qrs": {
+    "ref": 2202,
+    "tp": 2202,
+    "fn": 0,
+    "fp": 0,
+    "usable": 2202
+   },
+   "confusion": {
+    "N": {
+     "ves": 0,
+     "sves": 1,
+     "premature": 0,
+     "none": 2148
+    },
+    "S": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 50
+    },
+    "V": {
+     "ves": 3,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "F": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    },
+    "Q": {
+     "ves": 0,
+     "sves": 0,
+     "premature": 0,
+     "none": 0
+    }
+   },
+   "unmatched_events": {
+    "ves": 0,
+    "sves": 0,
+    "premature": 0
+   },
+   "morphology_only_ves": {
+    "N": 0,
+    "S": 0,
+    "V": 0,
+    "F": 0,
+    "Q": 0,
+    "-": 0
+   },
+   "subgroups": {
+    "V": {
+     "isolated": [
+      3,
+      3
+     ],
+     "typical": [
+      3,
+      3
+     ]
+    },
+    "S": {
+     "isolated": [
+      0,
+      0
+     ],
+     "typical": [
+      0,
+      0
+     ]
+    }
+   },
+   "atrial_fibrillation_or_flutter": false,
+   "af": {
+    "ref_beats": 0,
+    "det_beats": 0,
+    "both": 0,
+    "episodes": 0,
+    "ref_episodes": 0,
+    "det_s": 0
+   },
+   "runs": {
+    "ref": 1,
+    "ref_S": 1,
+    "ref_V": 0,
+    "ref_found": 0,
+    "ref_S_found": 0,
+    "ref_V_found": 0,
+    "det": 0,
+    "det_true": 0
+   },
+   "vf_excluded_s": 0
+  }
+ ]
+}

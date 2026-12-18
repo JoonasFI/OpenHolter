@@ -25,9 +25,11 @@ from .storage import list_session_dirs, read_meta, write_json_atomic
 
 log = logging.getLogger(__name__)
 
-ANALYSIS_VERSION = 7  # 4: premature beats from ECG R peaks + QRS morphology; 5: AF episodes, runs, adaptive threshold;
+ANALYSIS_VERSION = 8  # 4: premature beats from ECG R peaks + QRS morphology; 5: AF episodes, runs, adaptive threshold;
 # 6: local-threshold QRS detector with search-back, P wave required to be absent for an AF episode;
-# 7: HRV from the ECG's R peaks (sub-sample timing), without the extra beats the ECG found
+# 7: HRV from the ECG's R peaks (sub-sample timing), without the extra beats the ECG found;
+# 8: extra beats next to noisy beats, VES by shape alone seen only once, and premature beats the
+#    strap's own detector did not see, set aside (noise_filter); clean signal time for the rates
 
 
 def result_path(session_dir: Path) -> Path:
@@ -66,6 +68,14 @@ def compute_beats(session_dir: Path) -> Dict[str, Any]:
 
 def progress_path(session_dir: Path) -> Path:
     return session_dir / "cache" / "analysis.progress"
+
+
+def noise_filter_setting(home: Path) -> bool:
+    """The noise filter switch from config.json (the worker process has no Config object)."""
+    try:
+        return bool(json.loads((home / "config.json").read_text()).get("noise_filter", True))
+    except (OSError, ValueError, AttributeError):
+        return True
 
 
 def read_result(session_dir: Path) -> Optional[Dict[str, Any]]:
@@ -109,6 +119,7 @@ def run_analysis(session_dir_str: str, home_str: str) -> Dict[str, Any]:
     posture: Dict[str, Any] = {"calibrated": False}
     cls = None
     if cal is not None:
+        cal = P.oriented(cal, sec)  # built-in axes: turned if the strap was worn upside down
         r = P.classify_night(sec, cal)
         cls = r["cls"]
         times = P.time_per_class(cls)
@@ -117,6 +128,7 @@ def run_analysis(session_dir_str: str, home_str: str) -> Dict[str, Any]:
             "calibrated": True,
             "calibration_id": cal.id,
             "calibration_how": how,
+            "upside_down": bool(cal.meta.get("flipped")),
             "seconds": times,
             "share_of_lying": {p: round(times[p] / lying_total, 4) for p in P.LYING},
             "transitions": int(np.sum(np.diff(cls[(cls >= 0) & (cls != P.MOVING)]) != 0)) if len(cls) else 0,
@@ -154,7 +166,8 @@ def run_analysis(session_dir_str: str, home_str: str) -> Dict[str, Any]:
 
     step(0.85)
     if len(s.ecg_uv) > s.ecg_fs * 120:
-        ect = ectopy_ecg(s.ecg_t, s.ecg_uv, s.ecg_fs, s.duration, s.no_contact, cls, t0)
+        ect = ectopy_ecg(s.ecg_t, s.ecg_uv, s.ecg_fs, s.duration, s.no_contact, cls, t0, noise_filter_setting(home),
+                         s.rr_t, s.rr_ms)
     else:
         ect = ectopy(s.rr_t, s.rr_ms, cls, t0)
 
@@ -227,12 +240,54 @@ def ectopy(rr_t: np.ndarray, rr_ms: np.ndarray, cls: Optional[np.ndarray], t0_wa
     return _ectopy_summary(t, premature_beats(rr), cls, t0_wall, "rr_compensatory_pause")
 
 
+def belt_view(rr_t: Optional[np.ndarray], rr_ms: Optional[np.ndarray], d: Dict[str, Any]) -> Optional[str]:
+    """What the strap's own beat detector saw around a premature beat found in the ECG.
+
+    "confirms": the strap reported the same short interval and pause (within 15 ms / 3 %).
+    "clean": the strap's intervals in the 7 s around it are all within 15 % of their median and
+    cover the time without gaps: no premature beat at all. A real premature beat would show either
+    as a short interval or, if the strap missed it, as a double one, so this means the ECG
+    detection was noise. None: no verdict (not premature, strap data missing or itself disturbed)."""
+    if rr_t is None or rr_ms is None or not len(rr_ms) or not d.get("premature"):
+        return None
+    p, n = d.get("rr_ms"), d.get("pause_ms")
+    if not p or not n:
+        return None
+    m = (rr_t > d["t"] - 3) & (rr_t < d["t"] + 4)
+    b = rr_ms[m]
+    if len(b) < 4 or abs(b.sum() / 1000 - 7) > 1.6:
+        return None
+    for a, c in zip(b[:-1], b[1:]):
+        if abs(a - p) < max(15, 0.03 * p) and abs(c - n) < max(15, 0.03 * n):
+            return "confirms"
+    med = float(np.median(b))
+    if np.all(np.abs(b - med) < 0.15 * med) and p < 0.85 * med:
+        return "clean"
+    return None
+
+
 def ectopy_ecg(ecg_t: np.ndarray, ecg_uv: np.ndarray, fs: float, duration: float, no_contact: Any,
-               cls: Optional[np.ndarray], t0_wall: float) -> Dict[str, Any]:
-    """Premature beats from R peaks detected in the ECG, with QRS morphology (beats.py)."""
+               cls: Optional[np.ndarray], t0_wall: float, noise_filter: bool = True,
+               rr_t: Optional[np.ndarray] = None, rr_ms: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """Premature beats from R peaks detected in the ECG, with QRS morphology (beats.py).
+    With the strap's own RR intervals, a premature beat the strap did not see at all is set aside
+    as noise (reason "belt"), and one it saw the same way is marked belt: "confirms"."""
     from .beats import classify_beats
 
-    res = classify_beats(ecg_t, ecg_uv, fs, duration, no_contact)
+    res = classify_beats(ecg_t, ecg_uv, fs, duration, no_contact, noise_filter=noise_filter)
+    for d in res["details"] + res.get("noise_events", []):
+        v = belt_view(rr_t, rr_ms, d)
+        if v:
+            d["belt"] = v
+    contradicted = [d for d in res["details"] if d.get("belt") == "clean"]
+    if contradicted:
+        res.setdefault("noise_events", []).extend({**d, "reason": "belt"} for d in contradicted)
+        res["noise_events"].sort(key=lambda e: e["t"])
+        if noise_filter:
+            gone = {d["t"] for d in contradicted}
+            res["details"] = [d for d in res["details"] if d["t"] not in gone]
+            res["events"] = [x for x in res["events"] if x not in gone]
+            res["runs"] = [x for x in res.get("runs", []) if not any(x["start"] - 0.01 <= v <= x["end"] + 0.01 for v in gone)]
     beats_t = res.get("r_peaks", np.zeros(0))
     ev = np.array(res["events"], dtype=float)
     idx = np.clip(np.searchsorted(beats_t, ev - 1e-6), 0, max(0, len(beats_t) - 1)) if len(beats_t) else np.zeros(0, int)
@@ -246,6 +301,16 @@ def ectopy_ecg(ecg_t: np.ndarray, ecg_uv: np.ndarray, fs: float, duration: float
     out["couplets"] = sum(1 for d in res["details"] if d.get("couplet")) // 2
     # v5: runs of >= 3 premature beats and irregular-rhythm (possible atrial fibrillation) episodes
     out["runs"] = res.get("runs", [])
+    out["noise_filter"] = noise_filter
+    out["noise_events"] = res.get("noise_events", [])
+    out["t0_wall"] = t0_wall
+    # time clean enough to judge extra beats in; per-hour rates use it (v8)
+    if "clean_s" in res:
+        out["clean_s"], out["noisy_s"], out["judged_s"] = res["clean_s"], res["noisy_s"], res["judged_s"]
+    if cls is not None and len(cls):  # posture per detection, so that hand marks can adjust the counts
+        for d in out["details"] + out["noise_events"]:
+            c = int(cls[min(max(int(d["t"]), 0), len(cls) - 1)])
+            d["posture"] = P.CLASS_NAMES[c] if c >= 0 else "unknown"
     out["af_episodes"] = res.get("af_episodes", [])
     out["af_seconds"] = round(sum(e["duration_s"] for e in out["af_episodes"]), 1)
     out["ves_morphology_only"] = sum(1 for d in res["details"] if d["kind"] == "ves" and not d.get("premature", True))
@@ -466,11 +531,14 @@ class Analyzer:
     def needs_analysis(self, d: Path, meta: Dict[str, Any]) -> bool:
         if meta.get("state") != "closed":
             return False
+        # A new calibration does not mark old analyses out of date: postures follow it at the next
+        # analysis (Analyse again, or choosing a calibration for the recording).
         res = read_result(d)
         if res is None:
             return True
-        cal, _ = self.calibrations.for_session(d, meta)
-        return (cal.id if cal else None) != res.get("posture", {}).get("calibration_id")
+        # the noise filter switched since: the ECG findings follow the setting
+        e = (res.get("result") or res).get("ectopy") or {}
+        return e.get("method") == "ecg" and e.get("noise_filter", True) != self.cfg.noise_filter
 
     def status(self, d: Path, meta: Dict[str, Any]) -> Dict[str, Any]:
         sid = d.name
@@ -491,13 +559,11 @@ class Analyzer:
             st["state"] = "recording"
         elif res is None:
             st["state"] = "pending"
-        elif self.needs_analysis(d, meta):
-            st["state"] = "stale"
         else:
             st["state"] = "done"
         if res is not None:
             st["created_at"] = res.get("created_at")
-        if st["state"] in ("pending", "stale") and self._overdue():
+        if st["state"] == "pending" and self._overdue():
             st["deferred"] = "recording" if self.collector.session is not None else "starting"
         return st
 

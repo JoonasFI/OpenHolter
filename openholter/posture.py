@@ -86,6 +86,12 @@ class Calibration:
         pitch = float(np.degrees(np.arcsin(np.clip(_dot(u, self.axis), -1, 1))))
         return float(self.roll(u[None])[0]), pitch
 
+    def fits_strap(self) -> bool:
+        """The H10 clips into its strap one way, so the body's long axis is always close to the
+        sensor's x axis. A calibration whose axis points elsewhere was not made with a worn H10
+        (for example with the simulator) and would turn sitting into lying on a side."""
+        return abs(float(self.axis[0])) >= UPRIGHT_AXIS
+
     def classify(self, u: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         """Class index per unit vector and angular distance (deg) to the matched centre."""
         along = np.abs(_dot(u, self.axis))
@@ -111,6 +117,8 @@ class Calibration:
             warnings.append("Oikea kylki on samalla puolella kuin vasen. Tarkista kyljet.")
         if "prone" in self.refs and abs(self.centers["prone"]) < 120:
             warnings.append(tr("Vatsallaan poikkeaa selällään-asennosta vain {0:.0f}°.", "Prone differs from supine by only {0:.0f}°.").format(abs(self.centers['prone'])))
+        if not self.fits_strap():
+            warnings.append(tr("Kalibroinnin pituusakseli ei vastaa rintaan kiinnitettyä H10:tä, joten sitä ei käytetä automaattisesti.", "The calibration's body axis does not match an H10 worn on the chest, so it is not used automatically."))
         tilt = max(abs(float(_dot(_unit(v), self.axis))) for v in self.refs.values())
         if tilt > 0.4:
             warnings.append(tr("Jokin asento oli kalteva (pääpuoli koholla?). Makaa mahdollisimman vaakatasossa.", "One of the postures was tilted (head end raised?). Lie as flat as you can."))
@@ -151,7 +159,7 @@ class CalibrationStore:
         return next((c for c in self.all() if c.id == cal_id), None)
 
     def latest(self) -> Optional[Calibration]:
-        cals = self.all()
+        cals = [c for c in self.all() if c.fits_strap()]
         return cals[-1] if cals else None
 
     def create(self, refs: Dict[str, Any], source: str, measurements: Optional[Dict[str, Any]] = None) -> Calibration:
@@ -161,6 +169,13 @@ class CalibrationStore:
                           {"measurements": measurements or {}})
         from .storage import write_json_atomic
         write_json_atomic(self.dir / f"{cal_id}.json", cal.to_json())
+        # only the newest calibration is kept: older recordings switch to it at their next analysis
+        for p in self.dir.glob("*.json"):
+            if p.name != f"{cal_id}.json":
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
         return cal
 
     def for_session(self, session_dir: Path, meta: Dict[str, Any]) -> Tuple[Optional[Calibration], str]:
@@ -172,13 +187,50 @@ class CalibrationStore:
             c = next((c for c in cals if c.id == choice), None)
             if c:
                 return c, "chosen"
+        cals = [c for c in cals if c.fits_strap()]  # never pick a misfitting one automatically
         if not cals:
-            return None, "none"
+            return default_calibration(), "default"
         end = meta.get("ended_wall_ns") or time.time_ns()
         before = [c for c in cals if c.created_wall_ns <= end]
         if before:
             return before[-1], "auto"
         return cals[0], "later"
+
+
+# --------------------------------------------------------------------------- built-in axes
+
+# Used until the user calibrates. The H10 clips into its strap one way, so the sensor frame sits the
+# same way on everyone: lying on the back gravity points along +z, on the left side along +y, and
+# upright along -x (checked against a calibration and a recording made with a real strap). A strap worn upside down
+# turns the sensor half a turn around z, so x and y change sign; that shows while upright.
+DEFAULT_ID = "default"
+_DEFAULT_REFS = {"supine": (0.0, 0.0, 1.0), "left": (0.0, 1.0, 0.0), "right": (0.0, -1.0, 0.0), "prone": (0.0, 0.0, -1.0)}
+MIN_UPRIGHT_VOTES = 10  # upright seconds (or live samples) needed before deciding the strap is upside down
+
+
+def default_calibration(flipped: bool = False) -> Calibration:
+    refs = {k: np.array([-v[0], -v[1], v[2]] if flipped else v, dtype=float) for k, v in _DEFAULT_REFS.items()}
+    return Calibration(DEFAULT_ID, 0, "default", refs, {"flipped": True} if flipped else {})
+
+
+def upside_down(u: np.ndarray) -> Optional[bool]:
+    """From unit gravity vectors: True if the strap is worn upside down, None if there is too
+    little upright time to tell."""
+    u = np.asarray(u, dtype=float)
+    if u.ndim != 2 or not len(u):
+        return None
+    x = u[~np.isnan(u).any(axis=1), 0]
+    pos, neg = int(np.sum(x > UPRIGHT_AXIS)), int(np.sum(x < -UPRIGHT_AXIS))
+    if pos + neg < MIN_UPRIGHT_VOTES:
+        return None
+    return pos > neg
+
+
+def oriented(cal: Calibration, sec: Dict[str, np.ndarray]) -> Calibration:
+    """The built-in axes turned the way this recording's strap was worn; a real calibration as is."""
+    if cal.source != "default":
+        return cal
+    return default_calibration(bool(upside_down(sec.get("u", np.empty((0, 3))))))
 
 
 def _read_choice(session_dir: Path) -> Optional[str]:

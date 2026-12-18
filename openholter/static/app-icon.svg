@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<!-- OpenHolter app icon, "Iltarusko". Full-bleed square: iOS, macOS and Windows apply their own corner mask and margin.
+     Colours: dark background, heart blue, HRV violet and a little posture copper; the trace is the same beat as the old icon, in white. -->
+<defs>
+<filter id="b18" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+<filter id="b10" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
+<clipPath id="q"><rect width="100" height="100"/></clipPath>
+</defs>
+<g clip-path="url(#q)">
+<rect width="100" height="100" fill="#070b12"/>
+<ellipse cx="12" cy="8" rx="70" ry="52" fill="#3d7fd9" filter="url(#b18)"/>
+<ellipse cx="98" cy="98" rx="72" ry="56" fill="#7453b6" opacity=".95" filter="url(#b18)"/>
+<ellipse cx="80" cy="86" rx="26" ry="12" fill="#c07a52" opacity=".6" filter="url(#b10)"/>
+<path d="M14.0 54.0L30.8 54.0L36.8 48.0L42.8 54.0L47.6 54.0L52.4 26.0L58.4 74.0L63.2 54.0L71.6 54.0L76.4 49.0L81.2 54.0L86.0 54.0" fill="none" stroke="#fff" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

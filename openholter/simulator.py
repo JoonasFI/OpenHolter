@@ -21,13 +21,15 @@ import numpy as np
 from . import pmd
 from .storage import TAG_HR, TAG_PMD, SessionWriter, write_json_atomic
 
-# Gravity reaction in body frame (x = left→right, y = feet→head, z = back→chest), mG.
+# Gravity reaction in the H10's own sensor frame, mG, the same frame as the built-in axes in
+# posture.py: upright along -x, left side along +y, supine along +z. (An earlier body frame with
+# upright along y made simulated calibrations turn real upright time into "right side".)
 POSTURE_G = {
     "supine": (0, 0, 1000),
     "prone": (0, 0, -1000),
-    "left": (1000, 0, 0),
-    "right": (-1000, 0, 0),
-    "upright": (0, 1000, 0),
+    "left": (0, 1000, 0),
+    "right": (0, -1000, 0),
+    "upright": (-1000, 0, 0),
 }
 VES_RATE = {"supine": 0.035, "left": 0.05, "right": 0.004, "prone": 0.004, "upright": 0.01}
 TRUE_FS = 130.04  # the H10 crystal is never exactly 130 Hz

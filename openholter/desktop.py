@@ -69,6 +69,7 @@ STATES = {
     "connecting": ("Yhdistetään", "Connecting"),
     "streaming": ("Vyö yhdistetty", "Strap connected"),
     "error": ("Virhe, yritetään uudelleen", "Error, retrying"),
+    "off": ("Vyön haku pois", "Strap search off"),
 }
 
 
@@ -173,7 +174,7 @@ class Service:
             self.ready.set()
 
         async def serve() -> None:
-            await _run(self.cfg, False, stop=asyncio.Event(), on_ready=on_ready)
+            await _run(self.cfg, False, stop=asyncio.Event(), on_ready=on_ready, local_only=True)
 
         try:
             asyncio.run(serve())
@@ -195,8 +196,7 @@ class Service:
 
 
 def url(cfg: Any) -> str:
-    host = "127.0.0.1" if cfg.host in ("0.0.0.0", "::", "") else cfg.host
-    return f"http://{host}:{cfg.port}/"
+    return f"http://127.0.0.1:{cfg.port}/"  # the desktop app listens on this computer only
 
 
 def already_running(cfg: Any) -> bool:

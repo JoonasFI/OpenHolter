@@ -174,6 +174,9 @@ class Collector:
         self._acc_ring: Deque[Tuple[float, np.ndarray]] = deque(maxlen=200)
         self.calibrations = P.CalibrationStore(cfg.home)
         self.calibration: Optional[P.Calibration] = self.calibrations.latest()
+        # without a calibration the built-in axes are used; the last upright readings tell whether
+        # the strap is worn upside down (+1 = sensor x up = upside down, -1 = the usual way)
+        self.upright_votes: Deque[int] = deque(maxlen=120)
         self.sim_body: Any = None  # set when running the simulator
         self.seen: Dict[str, Dict[str, Any]] = {}  # Polar devices heard while scanning
         # skin contact from the HR service: an unworn but connected H10 streams noise
@@ -202,12 +205,14 @@ class Collector:
             "session_bytes": s.bytes_written if s else 0,
             "auto_armed": self.auto_armed,
             "auto_record": self.cfg.auto_record,
+            "find_strap": self.cfg.find_strap,
             "quality": self.hub.quality,
             "bpm": self.last_bpm,
             "contact": self.contact,
             "counts": self.counts,
             "simulated": self.link_factory is not None,
             "calibration_id": self.calibration.id if self.calibration else None,
+            "upside_down": self.calibration is None and self._upside_down(),
             "sleep_prevented": self.sleep.active,
             "link": self.link,
         }
@@ -218,6 +223,17 @@ class Collector:
             log.info("reconnecting: %s", reason)
             self._end_connection(reason)
             self._disconnected.set()
+
+    def set_find_strap(self, on: bool) -> None:
+        """Strap search on or off. Off ends a recording and lets go of the strap, so the phone can have it."""
+        if not on:
+            self._close_session("strap search turned off")
+            self.seen.clear()
+            if self._link is not None:
+                self._end_connection("strap search turned off")
+                self._disconnected.set()
+        self._wake.set()
+        self._publish()
 
     def apply_sleep_policy(self) -> None:
         """prevent_sleep: "always", "plugged" (always, but only on the charger), "recording" or "never"."""
@@ -245,18 +261,27 @@ class Collector:
         return self.status()
 
     def live_posture(self, samples: np.ndarray) -> Tuple[Optional[str], Optional[Tuple[float, float]]]:
-        """Posture class and (roll, pitch) for the live view; (None, None) without calibration."""
-        if self.calibration is None or len(samples) == 0:
+        """Posture class and (roll, pitch) for the live view; the built-in axes without a calibration."""
+        if len(samples) == 0:
             return None, None
         g = samples.astype(np.float64)
         mag = np.linalg.norm(g, axis=1)
         u = g.mean(axis=0)
         u = u / max(np.linalg.norm(u), 1e-9)
-        angles = self.calibration.angles(u)
+        cal = self.calibration
+        if cal is None:
+            if abs(u[0]) > P.UPRIGHT_AXIS and mag.std() <= P.MOVE_MAG_STD:
+                self.upright_votes.append(1 if u[0] > 0 else -1)
+            cal = P.default_calibration(self._upside_down())
+        angles = cal.angles(u)
         if mag.std() > P.MOVE_MAG_STD:
             return "moving", angles
-        cls, _ = self.calibration.classify(u[None])
+        cls, _ = cal.classify(u[None])
         return P.CLASS_NAMES[int(cls[0])], angles
+
+    def _upside_down(self) -> bool:
+        v = self.upright_votes
+        return len(v) >= P.MIN_UPRIGHT_VOTES and sum(v) > 0
 
     def reload_calibration(self) -> None:
         self.calibration = self.calibrations.latest()
@@ -277,6 +302,14 @@ class Collector:
         asyncio.get_running_loop().create_task(self._housekeeping())
         while True:
             try:
+                if not self.cfg.find_strap:
+                    self._set("off", "strap search off")
+                    self._wake.clear()
+                    try:
+                        await asyncio.wait_for(self._wake.wait(), 5.0)
+                    except asyncio.TimeoutError:
+                        pass
+                    continue
                 if time.monotonic() >= self._rest_until:  # while resting, _find shows the rest instead
                     self._set("scanning", f"etsitään {self.cfg.device_name_prefix}")
                 link = await self._find()
@@ -321,11 +354,13 @@ class Collector:
             # pretend a neighbour's strap is in range too, so locking can be tried out
             self.seen["simulated"] = {"name": "Polar H10 SIM00001", "address": "simulated", "rssi": -48, "last_seen": now}
             self.seen["sim-neighbour"] = {"name": "Polar H10 8A2C41D7", "address": "sim-neighbour", "rssi": -83, "last_seen": now}
-            if self.cfg.device_address not in (None, "", "simulated"):
+            if self.cfg.device_address not in (None, "", "simulated") or not self.cfg.find_strap:
                 await asyncio.sleep(4)
                 return None
             return self.link_factory()
         device = await H10Link.find(self.cfg, self.seen)
+        if not self.cfg.find_strap:  # turned off during the scan
+            return None
         return H10Link(device, self.cfg) if device else None
 
     async def _stream(self, link: Any) -> None:

@@ -6,7 +6,7 @@ This page describes how OpenHolter's beat and extra-beat analysis has been teste
 The weaknesses are reported too, including the places where the new version is worse than the old one. You can rerun
 the test yourself and should get a bit-for-bit identical result.
 
-**Latest version:** analysis version 6 (`openholter/beats.py`), tested 5 November 2026, see [Analysis version 6](#analysis-version-6-latest). Analysis version 5 was tested on 3 November 2026.
+**Latest version:** analysis version 8 (`openholter/beats.py`), tested 11 December 2026, see [Analysis version 8](#analysis-version-8-latest-noise). Analysis version 6 was tested on 5 November 2026, see [Analysis version 6](#analysis-version-6). Analysis version 5 was tested on 3 November 2026.
 The results of the previous version (analysis version 4) are [kept unchanged below](#analysis-version-4-earlier-result-unchanged).
 
 **Raw results and per-record tables** (`docs/validation/`):
@@ -22,7 +22,90 @@ VES/SVES viite = reference count, löydetty = found, Väärä hälytys normaalis
 > OpenHolter is not a medical device. The validation describes the algorithm's performance on known research
 > data, not whether it is suitable for diagnosis. It is not.
 
-## Analysis version 6 (latest)
+## Analysis version 8 (latest): noise
+
+Version 8 was made when most of the VES detections in a noisy test recording made with a real H10 turned out to be noise when
+looked at by eye. Beat detection and classification are unchanged from version 6 (version 7 only
+changed the heart rate variability). New are two checks on the ECG that leave a detection out (a third, the strap's own RR, is described further down):
+
+1. **Noise around the neighbouring beats.** An extra beat is a single odd beat between clean beats; noise lasts seconds
+   and spoils the beats around it too. A detection is left out when either neighbouring beat has six or more sharp peaks
+   above half the usual QRS height around it (±0.6 s, at most half a beat interval).
+2. **A shape seen only once.** A VES found by shape alone (not premature) is accepted only when the recording has another
+   VES of the same shape (QRS window correlation at least 0.85). A ventricular focus repeats its shape, noise does not.
+
+Left-out detections are stored separately in the analysis (`noise_events`), and the filter can be switched off in Settings.
+
+**How it was chosen:** noise measured around the detection itself (peaks and high-frequency content) was tried first, but on
+MIT-BIH it also rejected real, wide VES beats (VES sensitivity 82.4 → 75.7 %). Noise around the neighbouring beats separated
+noise best. The limit (6 peaks) and the correlation limit (0.85) were chosen on the Noise Stress Test Database and checked on
+MIT-BIH and the test recording. **So there is no clean test data for this version:** NSTDB is tuning data, and MIT-BIH and
+the test recording have been seen. INCART, SVDB and AFDB were not rerun because the databases were not on this machine.
+The filter does not change atrial fibrillation episodes.
+
+**MIT-BIH Noise Stress Test Database** (PhysioNet): MIT-BIH records 118 and 119 with real electrode-motion noise added from
+the fifth minute on, in two-minute stretches, at six signal-to-noise ratios. The cardiologists' beat labels are those of the
+clean record. VES Se / +P in percent, v7 → v8:
+
+| Signal-to-noise ratio | VES v7 | VES v8 |
+|---|---:|---:|
+| 24 dB (almost clean) | 100.0 / 98.9 | 100.0 / 99.7 |
+| 18 dB | 99.2 / 95.8 | 99.2 / 96.6 |
+| 12 dB | 96.0 / 60.5 | 95.2 / 67.1 |
+| 6 dB | 67.2 / 26.6 | 65.1 / 36.1 |
+| 0 dB | 58.6 / 27.4 | 54.3 / 51.5 |
+| −6 dB | 53.2 / 36.9 | 51.1 / 76.3 |
+
+**MIT-BIH** (Se / +P): VES 82.4 / 90.8 → **80.6 / 92.1** (DS1 82.2 / 90.0 → 79.8 / 90.7; DS2 82.6 / 91.8 → 81.6 / 93.8).
+SVES 32.9 / 69.4 → 32.9 / 69.4. About 2 percentage points of real VES beats are lost, and there are fewer false VES labels.
+
+**The H10 test recording:** most of the false detections were left out. It is a single recording, so no figures are given.
+
+### A broader test: simulated noise on all of MIT-BIH
+
+NSTDB has only two records, and they were tuning data. The same procedure was therefore applied to every MIT-BIH record. Noise
+from the NSTDB noise records (electrode motion `em` and muscle artefact `ma`) was added the way PhysioNet's `nst` program does
+it, with nst's signal-to-noise definition: QRS peak-to-peak amplitude against the noise RMS. Noise was on every other two
+minutes from the fifth minute, taken from a different point of the noise record for each record (fixed seed). Tuning records
+118 and 119 are left out of every figure. **This is the closest thing to a clean test that version 8 has.** It is not an
+absolute one, because the noise types are the ones the limit was chosen on. VES Se / +P in percent, filter off → on:
+
+| Condition | VES all | VES in noisy stretches | VES in clean stretches | SVES |
+|---|---:|---:|---:|---:|
+| No added noise | 81.1 / 90.1 → 79.2 / 91.5 | – | – | 30.8 / 67.5 → 30.8 / 67.5 |
+| em 12 dB | 79.6 / 76.5 → 77.5 / 78.3 | 76.1 / 65.7 → 74.0 / 67.3 | 83.0 / 90.1 → 81.1 / 92.0 | 21.4 / 59.8 → 21.2 / 60.0 |
+| em 6 dB | 72.1 / 37.2 → 69.2 / 41.8 | 61.6 / 20.9 → 57.8 / 23.9 | 82.6 / 89.5 → 80.8 / 91.4 | 16.1 / 38.9 → 15.9 / 40.3 |
+| em 0 dB | 63.7 / 20.0 → 58.6 / 26.9 | 44.3 / 8.2 → 35.8 / 10.4 | 83.3 / 89.2 → 81.6 / 91.1 | 13.1 / 25.2 → 12.9 / 30.3 |
+| ma 6 dB | 65.7 / 23.1 → 54.7 / 45.5 | 48.7 / 10.3 → 29.2 / 19.2 | 82.8 / 89.5 → 80.5 / 91.3 | 15.5 / 42.1 → 14.6 / 51.1 |
+
+**Interpretation, honestly:** the filter improves the precision of VES labels beyond the tuning records too, but less than the
+NSTDB figures suggested. The cost is clear: about 2 percentage points of real VES beats are lost on clean signal and 2–5 in
+noise. In muscle noise the loss is 11 points, and inside the noisy stretches sensitivity nearly halves. Records with many VES
+of several shapes lose the most (200, 203, 208, 233). At 6 dB and in heavier noise, less than half of the VES labels are real
+even with the filter. The filter cuts false detections, but it does not make heavy noise reliable. This is why left-out
+detections are shown in ECG review and can be restored by hand. Run: `.venv/bin/python docs/validation/noise_stress.py`
+(about 80 s), results [`mitdb-noise-v8-results.json`](validation/mitdb-noise-v8-results.json).
+
+### The strap's own RR and reliable time
+
+The H10 also detects beats itself and sends RR intervals, which are stored alongside the ECG. A premature beat is left out
+when the strap's RR intervals stay steady (all within ±15 % of the median) for the whole 7-second window and the strap data
+has no gaps. A real premature beat would show to the strap either as a short interval or, if the strap missed it, as a double
+one. The rule cannot be validated on MIT-BIH, which has no strap data, so the figures above are without it. In the test
+recording it removed detections the other v8 rules had kept. When the strap sees the same short interval and pause as the ECG,
+the detection is marked "strap confirms", but that does not change the counts, because the
+strap can be fooled by the same noise.
+
+Extra beats per hour are now counted over the time when the signal was clean enough to judge extra beats in: both beats
+accepted and no noise peaks around either. The first and last minute are not judged. On MIT-BIH this is a median of 99.7 % of
+the judged time, and below 85 % only for record 228. The analysis card states the reliable time when it is below 85 %.
+
+**Interpretation:** in moderate noise (12–6 dB) most false detections still remain: at 6 dB only about a third of VES labels
+are real. The filter helps most in heavy noise. Extra-beat counts of a noisy recording are therefore worth checking in the ECG
+view. Raw results: [`mitdb-v8-results.json`](validation/mitdb-v8-results.json) ·
+[`nstdb-v8-results.json`](validation/nstdb-v8-results.json) (per-record tables `-records.md`).
+
+## Analysis version 6
 
 Version 6 was made because v5's SVES detection did not generalise and QRS detection limited everything else. The v5 and
 v4 sections below are unchanged.

@@ -443,10 +443,12 @@ class Controller(AppKit.NSObject, protocols=[objc.protocolNamed("WKNavigationDel
             self, _web: Any, params: Any, _frame: Any, handler: Any) -> None:
         """A file input (Import recording): WKWebView shows no file dialog unless the app does."""
         panel = AppKit.NSOpenPanel.openPanel()
-        panel.setCanChooseFiles_(True)
-        panel.setCanChooseDirectories_(False)
+        folders = bool(params.allowsDirectories())  # Import folder: an <input webkitdirectory>
+        panel.setCanChooseFiles_(not folders)
+        panel.setCanChooseDirectories_(folders)
         panel.setAllowsMultipleSelection_(bool(params.allowsMultipleSelection()))
-        panel.setAllowedFileTypes_(["zip"])
+        if not folders:
+            panel.setAllowedFileTypes_(["zip"])
         panel.setPrompt_(t("Tuo", "Import"))
         AppKit.NSApp.activateIgnoringOtherApps_(True)
         if self.window is not None:

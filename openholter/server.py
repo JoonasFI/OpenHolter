@@ -6,11 +6,15 @@ import base64
 import hashlib
 import hmac
 import os
+import re
+import shlex
+import shutil
+import sys
 import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
@@ -20,7 +24,8 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__, build_id
 from . import posture as P
 from .analysis import Analyzer, compute_beats, read_beats, read_result
-from .storage import ImportRefused, import_session, read_meta, write_json_atomic
+from .marks import read_marks, read_result_marked, set_mark, settle_suggestions, similar_detections
+from .storage import ImportRefused, import_session, import_tree, read_meta, safe_parts, write_json_atomic
 from .trash import Trash
 from .collector import Collector
 from .config import Config
@@ -129,15 +134,16 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
         from .storage import list_session_dirs
         out = []
         for d in reversed(list_session_dirs(cfg.sessions_dir)):
-            res = read_result(d)
+            res = read_result_marked(d)
             meta = read_meta(d) or {}
             if not res or meta.get("state") != "closed":
                 continue
             sm, ect, hrv, pos = res.get("summary") or {}, (res.get("ectopy") or res.get("ectopy_rr") or {}), res.get("hrv") or {}, res.get("posture") or {}
             dur = sm.get("duration_s") or 0
+            rate_s = min(ect["clean_s"], dur) if ect.get("method") == "ecg" and ect.get("noise_filter") and ect.get("clean_s") else dur
             out.append({
                 "id": d.name, "start_wall_ns": meta.get("started_wall_ns"), "duration_s": dur,
-                "ectopy_share": ect.get("share"), "ectopy_per_hour": (ect.get("count", 0) / (dur / 3600)) if dur else None,
+                "ectopy_share": ect.get("share"), "ectopy_per_hour": (ect.get("count", 0) / (rate_s / 3600)) if rate_s else None,
                 "ectopy_by_posture": {k: {"share": v["share"], "per_hour": v["per_hour"]}
                                       for k, v in (ect.get("by_posture") or {}).items() if k in P.LYING},
                 "posture_share": pos.get("share_of_lying") if pos.get("calibrated") else None,
@@ -161,7 +167,9 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
         d = store.dir(session_id)
         cal, how = analyzer.calibrations.for_session(d, s.meta)
         if cal is not None:
-            track = P.classify_night(P.per_second(s.acc_t, s.acc_mg, s.duration), cal)
+            sec = P.per_second(s.acc_t, s.acc_mg, s.duration)
+            cal = P.oriented(cal, sec)
+            track = P.classify_night(sec, cal)
             posture = {"calibrated": True, "classes": P.bucket_classes(track["cls"], coarse),
                        "seconds": P.time_per_class(track["cls"]), "warnings": track["warnings"],
                        "calibration": {**cal.to_json(), "how": how}}
@@ -175,7 +183,7 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
             "gaps": gaps(s.ecg_t, s.duration),
             "hr": hr_series(s, coarse),
             "posture": posture,
-            "analysis": {"status": analyzer.status(d, s.meta), "result": read_result(d)},
+            "analysis": {"status": analyzer.status(d, s.meta), "result": read_result_marked(d)},
             "calibrations": [{"id": c.id, "created_at": c.to_json()["created_at"], "source": c.source,
                               "postures": sorted(c.refs)} for c in reversed(analyzer.calibrations.all())],
         }
@@ -246,7 +254,49 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
     def analysis(session_id: str) -> Any:
         d = _dir(session_id)
         from .storage import read_meta
-        return {"status": analyzer.status(d, read_meta(d) or {}), "result": read_result(d)}
+        return {"status": analyzer.status(d, read_meta(d) or {}), "result": read_result_marked(d)}
+
+    # ---------------------------------------------------------------- hand marks on extra beats
+
+    @app.get("/api/sessions/{session_id}/marks")
+    def get_marks(session_id: str) -> Any:
+        return {"marks": read_marks(_dir(session_id))}
+
+    @app.put("/api/sessions/{session_id}/marks")
+    def put_mark(session_id: str, payload: Dict[str, Any] = Body(default={})) -> Any:
+        """{"t": seconds, "mark": "noise" | "sure" | "suggested" | null}: one detection's mark."""
+        d = _dir(session_id)
+        try:
+            t = float(payload["t"])
+            marks = set_mark(d, t, payload.get("mark") or None)
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400, tr("Virheellinen merkintä.", "Invalid mark."))
+        return {"marks": marks}
+
+    @app.post("/api/sessions/{session_id}/marks/suggestions")
+    def settle(session_id: str, payload: Dict[str, Any] = Body(default={})) -> Any:
+        """{"accept": true}: every suggestion becomes a noise mark; false drops them."""
+        return {"marks": settle_suggestions(_dir(session_id), bool(payload.get("accept")))}
+
+    @app.post("/api/sessions/{session_id}/marks/similar")
+    def mark_similar(session_id: str, payload: Dict[str, Any] = Body(default={})) -> Any:
+        """Detections shaped like the one at t become suggestions (unless already marked)."""
+        s = _get(session_id)
+        d = store.dir(session_id)
+        res = read_result_marked(d)
+        ect = (res or {}).get("ectopy") or {}
+        if ect.get("method") != "ecg":
+            raise HTTPException(409, tr("Tallennetta ei ole vielä analysoitu.", "The recording has not been analysed yet."))
+        try:
+            t = float(payload["t"])
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400, tr("Virheellinen kohta.", "Invalid position."))
+        found = similar_detections(s.ecg_t, s.ecg_uv, s.ecg_fs, ect, t)
+        marked = read_marks(d)
+        new = [x for x in found if not any(abs(m["t"] - x) <= 0.05 for m in marked)]
+        for x in new:
+            set_mark(d, x, "suggested")
+        return {"found": len(found), "suggested": len(new), "marks": read_marks(d)}
 
     @app.post("/api/sessions/{session_id}/analyze")
     def analyze(session_id: str) -> Any:
@@ -264,7 +314,7 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
         "device_name_prefix": str, "device_address": (str, type(None)),
         "session_timeout_min": (int, float), "data_timeout_s": (int, float),
         "prevent_sleep": str, "analysis_time": str,
-        "acc_sample_rate": int, "acc_range_g": int, "auto_record": bool,
+        "acc_sample_rate": int, "acc_range_g": int, "auto_record": bool, "noise_filter": bool, "find_strap": bool,
     }
 
     def _validate(key: str, value: Any) -> Any:
@@ -304,6 +354,33 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
         n = sum(1 for p in cfg.sessions_dir.iterdir() if (p / "meta.json").exists())
         return {"sessions": n, "bytes": total, "free_bytes": free, "path": str(cfg.home)}
 
+    def _lan_url() -> str:
+        # the address a phone on the same network would use; nothing is sent (a UDP "connect" only picks
+        # the outgoing interface). Loopback when the server listens only on this computer.
+        host = getattr(cfg, "listen_host", cfg.host)
+        if host in ("127.0.0.1", "localhost", "::1"):
+            return f"http://127.0.0.1:{cfg.port}"
+        if host not in ("0.0.0.0", "::", ""):
+            return f"http://{host}:{cfg.port}"
+        import socket
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+                sk.connect(("10.254.254.254", 1))
+                ip = sk.getsockname()[0]
+        except OSError:
+            ip = "127.0.0.1"
+        return f"http://{ip}:{cfg.port}"
+
+    @app.post("/api/reveal-data")
+    def reveal_data() -> Any:
+        # the Mac app's "Näytä" button: open the data folder in Finder. Only on the computer that
+        # runs the app; a server on the network never opens windows on its own screen.
+        if not getattr(cfg, "desktop_app", False):
+            raise HTTPException(404)
+        from .desktop import open_folder
+        open_folder(cfg.home)
+        return {"ok": True}
+
     @app.get("/api/settings")
     def get_settings() -> Any:
         now = time.time()
@@ -311,7 +388,9 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
                        if now - v["last_seen"] < 600), key=lambda v: -(v.get("rssi") or -999))
         return {
             "config": {k: getattr(cfg, k) for k in EDITABLE},
-            "readonly": {"port": cfg.port, "host": cfg.host, "ecg_sample_rate": cfg.ecg_sample_rate,
+            "readonly": {"port": cfg.port, "host": getattr(cfg, "listen_host", cfg.host),
+                         "desktop_app": bool(getattr(cfg, "desktop_app", False)), "lan_url": _lan_url(),
+                         "set_password_cmd": f"{shlex.quote(sys.executable)} -m openholter set-password", "ecg_sample_rate": cfg.ecg_sample_rate,
                          "auth_enabled": bool(cfg.auth.password_hash), "auth_username": cfg.auth.username},
             "device": collector.device if collector.state == "streaming" else None,
             "state": collector.state,
@@ -333,7 +412,11 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
             setattr(cfg, k, v)
         if "prevent_sleep" in changes:
             collector.apply_sleep_policy()
+        if "find_strap" in changes:
+            collector.set_find_strap(cfg.find_strap)
         cfg.save()
+        if "noise_filter" in changes:
+            analyzer.request_all(only_needed=True)  # analyses made with the other setting are out of date
         if reconnect:
             # a different strap or ACC settings take effect on a fresh connection
             locked_elsewhere = cfg.device_address and collector.device.get("address") != cfg.device_address
@@ -371,7 +454,7 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
 
     @app.post("/api/events")
     def add_event(payload: Dict[str, Any] = Body(default={})) -> Any:
-        """'I felt an extra beat' from the Live view; stored in the running recording."""
+        """A symptom mark (Mark symptom) from the Live view; stored in the running recording."""
         if collector.session is None:
             raise HTTPException(409, tr("Tallennus ei ole käynnissä, joten merkintää ei voi tallentaa.", "No recording is running, so the mark cannot be saved."))
         note = str(payload.get("note") or "")[:200]
@@ -398,8 +481,9 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
 
     @app.post("/api/import")
     async def import_recording(request: Request) -> Any:
-        """A recording exported from the phone: the zip is the request body. It is streamed to a
-        file, since a long recording is big, and unpacked by storage.import_session."""
+        """A zip of one or more recordings (made with the phone or another recorder) as the request
+        body. It is streamed to a file, since a long recording is big, and unpacked by
+        storage.import_session. One result per recording found."""
         cfg.sessions_dir.mkdir(parents=True, exist_ok=True)
         fd, name = tempfile.mkstemp(prefix=".upload-", suffix=".zip", dir=cfg.sessions_dir.parent)
         try:
@@ -407,13 +491,58 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
                 async for chunk in request.stream():
                     f.write(chunk)
             try:
-                d = await run_in_threadpool(import_session, Path(name), cfg.sessions_dir)
+                results = await run_in_threadpool(import_session, Path(name), cfg.sessions_dir)
             except ImportRefused as e:
                 return JSONResponse({"error": e.code, "id": e.session_id, "detail": str(e)}, status_code=400)
         finally:
             os.unlink(name)
-        analyzer.request(d.name)
-        return {"id": d.name}
+        return _imported(results)
+
+    # A folder (chosen or dropped in the browser) arrives file by file: each recording file is put
+    # in a staging folder under its relative path, then /commit imports what the folder held.
+    BATCH = re.compile(r"[0-9a-f]{8,32}")
+
+    def _staging(batch: str) -> Path:
+        if not BATCH.fullmatch(batch):
+            raise HTTPException(400, "bad batch")
+        return cfg.sessions_dir.parent / f".import-{batch}"
+
+    @app.post("/api/import/file")
+    async def import_file(request: Request, batch: str, path: str) -> Any:
+        parts = safe_parts(path)
+        if parts is None:
+            return {"skipped": path}
+        dst = _staging(batch).joinpath(*parts)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with open(dst, "wb") as f:
+            async for chunk in request.stream():
+                f.write(chunk)
+        return {"stored": "/".join(parts)}
+
+    @app.post("/api/import/commit")
+    async def import_commit(batch: str) -> Any:
+        base = _staging(batch)
+        try:
+            if not base.is_dir():
+                return JSONResponse({"error": "empty", "id": None, "detail": "no recording files"}, status_code=400)
+            cfg.sessions_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                results = await run_in_threadpool(import_tree, base, cfg.sessions_dir, True)
+            except ImportRefused as e:
+                return JSONResponse({"error": e.code, "id": e.session_id, "detail": str(e)}, status_code=400)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+            # a folder upload the browser abandoned (page closed half way) is cleared a day later
+            for old in cfg.sessions_dir.parent.glob(".import-*"):
+                if old.is_dir() and time.time() - old.stat().st_mtime > 86400:
+                    shutil.rmtree(old, ignore_errors=True)
+        return _imported(results)
+
+    def _imported(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+        for r in results:
+            if r["status"] == "imported":
+                analyzer.request(r["id"])
+        return {"results": results}
 
     # ---------------------------------------------------------------- delete / trash
 
@@ -527,7 +656,8 @@ def create_app(cfg: Config, collector: Collector, hub: LiveHub, analyzer: Analyz
         cal, _ = analyzer.calibrations.for_session(store.dir(session_id), s.meta)
         if cal is None:
             return {"calibrated": False}
-        return {"calibrated": True, **P.orientation_track(P.per_second(s.acc_t, s.acc_mg, s.duration), cal)}
+        sec = P.per_second(s.acc_t, s.acc_mg, s.duration)
+        return {"calibrated": True, **P.orientation_track(sec, P.oriented(cal, sec))}
 
     @app.get("/api/sessions/{session_id}/ecg")
     def ecg(session_id: str, start: float = 0.0, end: float = 10.0, points: int = Query(1500, ge=50, le=6000)) -> Any:

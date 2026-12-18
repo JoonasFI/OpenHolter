@@ -4,7 +4,7 @@
 
 🇫🇮 [Suomeksi](README.fi.md)
 
-**Latest version: 0.7.0 (analysis version 7).** [What changed](CHANGELOG.md) · [Releases](https://github.com/JoonasFI/OpenHolter/releases)
+**Latest version: 0.8.0 (analysis version 8).** [What changed](CHANGELOG.md) · [Releases](https://github.com/JoonasFI/OpenHolter/releases)
 
 ![Live view](docs/screenshots/en/live.png)
 
@@ -57,14 +57,30 @@ its precision on the clean test from 95 % to 99 %. Overall VES did not improve o
 Full method, per-record tables and how to rerun the test yourself: [docs/VALIDATION.en.md](docs/VALIDATION.en.md).
 The numbers are for the algorithm on reference Holter recordings; the H10's chest lead is different (see below).
 
-## New: the viewer
+## New in 0.8.0
+
+Happy holidays! This is the biggest update so far. [All changes](CHANGELOG.md)
+
+**A recorder of your own.** OpenHolter now also runs on a small round device, the Waveshare ESP32-S3-Touch-AMOLED-1.75C. It is a good
+way to build a separate recorder that moves with you: screen, Bluetooth, memory and battery management are on one board, and nothing
+needs soldering. Record on the move, then connect it over USB and analyse the recording on your computer. Beta, built from source:
+[the round recorder](device/README.md).
+
+[![The round recorder](device/docs/device.png)](device/README.md)
+
+**One look on every screen.** The desktop app, the browser and the round recorder share a new design system.
+[See how it works](docs/DESIGN.md).
+
+**Coming: an iPhone recorder** that works together with OpenHolter on your computer.
+
+## ECG review
 
 *All screenshots use the built-in simulator, not real patient data.*
 
-![The viewer](docs/screenshots/en/viewer.png)
+![ECG review](docs/screenshots/en/viewer.png)
 
-The viewer shows a whole recording on one screen of about 15 inches, and it is built for finding the abnormal parts quickly.
-Open it from **Viewer** in the top bar or from a recording's page.
+ECG review shows a whole recording on one screen of about 15 inches, and it is built for finding the abnormal parts quickly.
+Open it with the **Review ECG** button on a recording's page.
 
 - **Numbered findings:** runs, couplets, VES, SVES, irregular rhythm, the longest pauses and the heart-rate extremes, in time order.
   Filters, go to a number (#), and N/P for next and previous.
@@ -90,7 +106,7 @@ Open it from **Viewer** in the top bar or from a recording's page.
 | ![PDF report](docs/screenshots/en/pdf.png) | ![Settings](docs/screenshots/en/settings.png) |
 | **PDF report** for your doctor: summary, ECG strips at 25 mm/s and full disclosure of the whole recording. | **Settings:** theme, lock your own strap, automatic recording, sleep prevention, when to analyse, trash. |
 | ![Posture calibration](docs/screenshots/en/calibration.png) | ![Phone](docs/screenshots/en/mobile.png) |
-| **Posture calibration** with a 3D figure; the phone works as a remote control. | **On the phone:** contact, recording and heart rate at a glance; press *I felt an extra beat* when you feel one. |
+| **Posture calibration** with a 3D figure; the phone works as a remote control. | **On the phone:** contact, recording and heart rate at a glance; press *Mark symptom* when you feel something. |
 | ![Light theme](docs/screenshots/en/light.png) | |
 | **Light theme:** automatic with the operating system, or pick dark or light. | |
 
@@ -104,8 +120,8 @@ Open it from **Viewer** in the top bar or from a recording's page.
   Irregular-rhythm episodes (compatible with atrial fibrillation) and runs of ≥ 3 extra beats are reported (indicative).
 - **Posture** from the accelerometer, with a guided calibration and retro-calibration from a recording.
 - **Breathing rate** in one-minute windows from chest movement, R-peak height and RR intervals (indicative). In a clean test on CEBS 92 % of estimates were within 2 /min of the reference, see [validation](docs/VALIDATION.en.md#breathing-rate-method-version-2).
-- **Symptom marker:** "I felt an extra beat"; the recording shows what the ECG did at that moment.
-- **Viewer:** the whole recording on one screen, numbered findings, RR plot, zoom ladder, calipers and beat shapes (see above).
+- **Symptom marker:** "Mark symptom", which can be undone for five seconds. The recording shows what the ECG did at that moment.
+- **ECG review:** the whole recording on one screen, numbered findings, RR plot, zoom ladder, calipers and beat shapes (see above).
 - **ECG playback:** play a recording at 1–30× speed, optionally stopping or slowing down at every extra beat and symptom mark. The exact time is shown above the centre line.
 - **PDF report:** summary, ECG strips (symptom marks, runs, couplets, extra-beat examples and hourly samples) and full disclosure.
 - **Trends** across recordings, **trash** with 30-day retention, **settings** in the browser.
@@ -169,6 +185,7 @@ openholter/
   sessions.py    decoding a recording into a timeline, decimation, summaries
   beats.py       R-peak detection and extra-beat classification from the ECG
   analysis.py    analysis process: posture, extra beats, HRV, per posture / per hour
+  marks.py       marks made by hand on detections (certain, noise)
   posture.py     calibration and posture classification
   report.py      PDF report (reportlab)
   validation.py  MIT-BIH validation (own WFDB readers)
@@ -178,6 +195,8 @@ openholter/
   power.py       sleep prevention on macOS, Windows and Linux
   simulator.py   synthetic H10 for development (same bytes as the real strap)
   static/        user interface (no build step, no CDN); i18n.js + i18n-en.js for languages
+design/          colours, sizes and durations shared by every surface (tokens.json)
+device/          the round ESP32-S3 recorder: firmware, interface and simulator
 scripts/         deploy, LaunchAgent install/uninstall, Blender script for the 3D figure
 tests/           protocol, storage, analysis and report tests
 docs/            validation report and results
@@ -230,7 +249,7 @@ of the extra beats are written to `simulation_truth.json`.
 
 The app lives in the menu bar (an ECG trace icon). From there you can see its state and open the recordings folder and the log.
 Recordings go to `~/Library/Application Support/OpenHolter` (or `~/openholter-data` if that already exists).
-By default the interface is visible on this computer only (`"host": "127.0.0.1"` in `config.json` in the recordings folder). Phone access (the address and a password) cannot be set up from the app yet; that comes in a later version.
+The Mac app is always visible on this computer only and has no local-network mode. To use OpenHolter from a phone's browser on your home network, install it as a background service (below).
 
 A Windows app is coming. Until then, install on Windows through Python (below).
 
@@ -266,6 +285,9 @@ Moisten the electrodes and put the strap on. `probe` prints the supported measur
 ```
 
 Only a PBKDF2 hash is stored in `~/openholter-data/config.json` (permissions 600).
+The background service is meant to be used with a browser on your home network, so it is visible on the local
+network by default (`"host": "0.0.0.0"`). Set a password: without one anyone on the same network can see the
+recordings. For this computer only: `"host": "127.0.0.1"` in `config.json`.
 
 **5. Background service:**
 
@@ -427,7 +449,7 @@ suspend off in the system settings.
 | `release_unworn_s` / `rest_after_release_s` | `120` / `180` | an unworn strap is let go after 2 min and left alone for 3 min so it can sleep and save its battery; `0` = never |
 | `prevent_sleep` | `"always"` | `always` / `recording` / `never` |
 | `analysis_time` | `"12:00"` | daily analysis of finished recordings, `""` = button only |
-| `host` / `port` | `0.0.0.0` / `8765` | **do not expose the port to the internet** |
+| `host` / `port` | `0.0.0.0` / `8765` | the background service is visible on your home network, set a password; `127.0.0.1` = this computer only. The Mac app is always this computer only. **Do not expose the port to the internet.** |
 
 The UI language is chosen per browser (FI/EN in the top bar).
 
@@ -455,7 +477,9 @@ language to `LANGS` in `i18n.js` and load the file in `index.html`. Server messa
 OpenHolter is free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later).
 If you run a modified version as a network service, you must offer its source code to its users.
 
-Third-party parts: three.js (MIT, see `openholter/static/vendor/three.LICENSE`).
+Third-party parts: three.js (MIT, see `openholter/static/vendor/three.LICENSE`), Lucide icons (ISC, see
+`openholter/static/LICENSE-lucide.txt`) and the Montserrat typeface (SIL OFL, see `openholter/static/fonts/OFL.txt`).
+The round recorder's parts are listed in [device/THIRD_PARTY.md](device/THIRD_PARTY.md).
 
 **Commercial licence.** If the AGPL does not suit your use (for example a closed product or service), a commercial
 licence is available: contact the author (Joonas Wilska, joonas@wilska.fi).

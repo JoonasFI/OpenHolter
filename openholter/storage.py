@@ -20,9 +20,12 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import platform
 import re
 import shutil
 import struct
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -80,6 +83,7 @@ class SessionWriter:
             "manual_start": manual,
             "device": device,
             "settings": settings,
+            "recorder": this_recorder(),
             "connections": [],
             "events": [],
             "chunks": [],
@@ -108,8 +112,8 @@ class SessionWriter:
                 c["disconnected_at"] = _iso_now()
                 c["disconnected_wall_ns"] = time.time_ns()
                 c["reason"] = "app restarted"
-        meta["events"].append({"t": _iso_now(), "kind": "resumed"})
         self._init_chunks()
+        self.event("resumed")  # with an id and wall_ns, like every other event
         return self
 
     @property
@@ -185,6 +189,21 @@ class SessionWriter:
         write_json_atomic(self.dir / "meta.json", self.meta)
 
 
+def this_recorder() -> Dict[str, Any]:
+    """The `recorder` section of a recording made here: this app on this computer."""
+    from . import __version__
+    hardware, os_name = platform.machine() or None, f"{platform.system()} {platform.release()}".strip() or None
+    if sys.platform == "darwin":
+        os_name = f"macOS {platform.mac_ver()[0]}"
+        try:  # the Mac model, e.g. Mac14,3
+            hardware = subprocess.run(["sysctl", "-n", "hw.model"], capture_output=True, text=True, timeout=2).stdout.strip() or hardware
+        except (OSError, subprocess.SubprocessError):
+            pass
+    elif sys.platform == "win32":
+        os_name = f"Windows {platform.release()} ({platform.version()})"
+    return {"kind": "desktop", "app_version": __version__, "hardware": hardware, "os": os_name}
+
+
 def _iso_now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -224,11 +243,14 @@ def read_meta(session_dir: Path) -> Optional[Dict[str, Any]]:
         return None
 
 
-IMPORTED_FILE = re.compile(r"(\d{4}-\d\d-\d\d_\d{6})/(meta\.json|phone\.jsonl|chunk-\d{4,}\.rec\.gz)")
+# the files a recording consists of; any folder names around them are ignored, since a folder may be
+# renamed ("… 2") or nested once more by an unzip tool. The id comes from meta.json.
+RECORDING_FILE = re.compile(r"meta\.json|phone\.jsonl|recorder\.jsonl|chunk-\d{4,}\.rec\.gz")
+SESSION_ID = re.compile(r"\d{4}-\d\d-\d\d_\d{6}")
 
 
 class ImportRefused(ValueError):
-    """Why a zip could not be imported. `code` is for the app: not_zip, not_one, exists, running,
+    """Why something could not be imported. `code` is for the app: not_zip, empty, exists, running,
     damaged or missing; `session_id` is set when it is known."""
 
     def __init__(self, code: str, message: str, session_id: Optional[str] = None):
@@ -237,42 +259,83 @@ class ImportRefused(ValueError):
         self.session_id = session_id
 
 
-def import_session(archive: Path, root: Path) -> Path:
-    """Add a recording exported from the phone (a zip of one session folder) to `root`.
-    Only the files a recording consists of are taken. Raises ValueError if it can't be used."""
+def safe_parts(name: str) -> Optional[List[str]]:
+    """The folders and file name of a path from a zip or a browser folder upload, or None when it is
+    not a recording file or tries to leave its folder."""
+    parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".")]
+    if not parts or ".." in parts or not RECORDING_FILE.fullmatch(parts[-1]):
+        return None
+    return parts
+
+
+def import_tree(base: Path, root: Path, move: bool = False) -> List[Dict[str, Any]]:
+    """Import every recording found under `base` (a folder of unpacked or uploaded files) into `root`.
+    Each folder holding a meta.json is one recording. Returns one result per recording found:
+    {"id", "folder", "status": imported | exists | error, "error", "detail"}. With `move` the files are
+    moved rather than copied: only for a temporary folder of our own."""
+    found = sorted({p.parent for p in base.rglob("*") if p.is_file() and RECORDING_FILE.fullmatch(p.name)})
+    results: List[Dict[str, Any]] = []
+    for d in found:
+        folder = str(d.relative_to(base)) if d != base else ""
+        try:
+            sid = _import_one(d, root, move)
+            results.append({"id": sid, "folder": folder, "status": "imported"})
+        except ImportRefused as e:
+            results.append({"id": e.session_id, "folder": folder, "status": "exists" if e.code == "exists" else "error",
+                            "error": e.code, "detail": str(e)})
+    if not results:
+        raise ImportRefused("empty", "no recording found")
+    return results
+
+
+def _import_one(d: Path, root: Path, move: bool) -> str:
+    meta = read_meta(d)
+    if not meta or not SESSION_ID.fullmatch(str(meta.get("id", ""))):
+        raise ImportRefused("missing", "meta.json is missing or not a recording's")
+    sid = meta["id"]
+    if (root / sid).exists():
+        raise ImportRefused("exists", f"recording {sid} already exists", sid)
+    if meta.get("state") != "closed":
+        raise ImportRefused("running", "the recording is still running", sid)
+    missing = [c for c in meta.get("chunks", []) if not (d / c).is_file()]
+    if missing:
+        raise ImportRefused("missing", f"files missing: {', '.join(missing)}", sid)
+    # gathered next to `root` and moved in when complete: a running server never sees half of it
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".import-", dir=root.parent) as tmp:
+        out = Path(tmp) / sid
+        out.mkdir()
+        for f in d.iterdir():
+            if f.is_file() and RECORDING_FILE.fullmatch(f.name):
+                if move:
+                    f.replace(out / f.name)  # a temporary folder of ours on the same disk
+                else:
+                    shutil.copyfile(f, out / f.name)
+        out.rename(root / sid)
+    return sid
+
+
+def import_session(archive: Path, root: Path) -> List[Dict[str, Any]]:
+    """Import the recordings in a zip: one recording folder, the same nested in another folder, or a
+    folder of several. Only the files a recording consists of are taken."""
     try:
         z = zipfile.ZipFile(archive)
     except zipfile.BadZipFile as e:
         raise ImportRefused("not_zip", "not a zip file") from e
-    with z:
-        files = [(i, m) for i in z.infolist() for m in [IMPORTED_FILE.fullmatch(i.filename)] if m]
-        ids = {m.group(1) for _, m in files}
-        if len(ids) != 1:
-            raise ImportRefused("not_one", "the zip does not contain exactly one recording")
-        session_id = ids.pop()
-        target = root / session_id
-        if target.exists():
-            raise ImportRefused("exists", f"recording {session_id} already exists", session_id)
-        # unpacked next to `root` and moved in when complete: a running server never sees half of it
-        with tempfile.TemporaryDirectory(prefix=".import-", dir=root.parent) as tmp:
-            d = Path(tmp) / session_id
-            d.mkdir()
-            try:
-                for info, m in files:
-                    with z.open(info) as src, open(d / m.group(2), "wb") as dst:
-                        shutil.copyfileobj(src, dst)
-            except (zipfile.BadZipFile, zlib.error, EOFError) as e:
-                raise ImportRefused("damaged", f"the zip is damaged: {e}", session_id) from e
-            meta = read_meta(d)
-            if not meta or meta.get("id") != session_id:
-                raise ImportRefused("missing", "meta.json is missing or belongs to another recording", session_id)
-            if meta.get("state") != "closed":
-                raise ImportRefused("running", "the recording is still running", session_id)
-            missing = [c for c in meta.get("chunks", []) if not (d / c).exists()]
-            if missing:
-                raise ImportRefused("missing", f"files missing: {', '.join(missing)}", session_id)
-            d.rename(target)
-    return target
+    with z, tempfile.TemporaryDirectory(prefix=".unzip-", dir=root.parent) as tmp:
+        base = Path(tmp)
+        try:
+            for info in z.infolist():
+                parts = None if info.is_dir() else safe_parts(info.filename)
+                if parts is None or "__MACOSX" in parts:
+                    continue
+                dst = base.joinpath(*parts)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, open(dst, "wb") as out:
+                    shutil.copyfileobj(src, out)
+        except (zipfile.BadZipFile, zlib.error, EOFError) as e:
+            raise ImportRefused("damaged", f"the zip is damaged: {e}") from e
+        return import_tree(base, root, move=True)
 
 
 def list_session_dirs(root: Path) -> List[Path]:

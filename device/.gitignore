@@ -1,0 +1,11 @@
+# fetched or built
+/build/
+/third_party/
+/firmware/build/
+/firmware/managed_components/
+/firmware/sdkconfig
+/firmware/sdkconfig.old
+/firmware/dependencies.lock
+# recordings and settings of the simulator: never commit these
+/sessions/
+/holter_settings.bin

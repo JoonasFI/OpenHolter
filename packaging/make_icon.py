@@ -1,26 +1,35 @@
-"""Draws the app icon (an ECG trace on a red rounded square) as OpenHolter.icns (macOS) and
-OpenHolter.ico (Windows): `python packaging/make_icon.py <output folder>`."""
+"""Makes the app icon OpenHolter.icns (macOS) and OpenHolter.ico (Windows) from
+packaging/app-icon-1024.png: `python packaging/make_icon.py <output folder>`.
+
+app-icon-1024.png is static/app-icon.svg (the design system's "Iltarusko" icon, full-bleed square)
+drawn at 1024 px, made on a Mac with `qlmanage -t -s 1024 -o <folder> openholter/static/app-icon.svg`.
+The PNG is kept so the Windows build needs no SVG renderer. Desktop icons are not masked by the
+system, so the rounded square and its margin are applied here."""
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
+
+SOURCE = Path(__file__).with_name("app-icon-1024.png")
 
 
 def draw(size: int = 1024) -> Image.Image:
-    k = 4  # draw large and scale down for smooth edges
+    k = 4  # mask drawn large and scaled down for smooth edges
     s = size * k
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
     m = int(s * 0.098)  # macOS icon grid: the square fills about 80 % of the canvas
-    d.rounded_rectangle((m, m, s - m, s - m), radius=int(s * 0.18), fill=(200, 38, 48, 255))
-    pts = [(2, 36), (16, 36), (21, 30), (26, 36), (30, 36), (34, 8), (39, 56), (43, 36), (50, 36), (54, 31), (58, 36), (62, 36)]
-    inner = s - 2 * m
-    pad = inner * 0.14
-    xy = [(m + pad + x / 64 * (inner - 2 * pad), m + pad + (y - 4) / 56 * (inner - 2 * pad)) for x, y in pts]
-    d.line(xy, fill=(255, 255, 255, 255), width=int(s * 0.045), joint="curve")
-    return img.resize((size, size), Image.LANCZOS)
+    mask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((m, m, s - m, s - m), radius=int(s * 0.18), fill=255)
+    mask = mask.resize((size, size), Image.LANCZOS)
+    art = Image.open(SOURCE).convert("RGBA")
+    inner = round(size * (1 - 2 * 0.098))
+    art = art.resize((inner, inner), Image.LANCZOS)
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    off = (size - inner) // 2
+    img.paste(art, (off, off))
+    img.putalpha(ImageChops.multiply(img.getchannel("A"), mask))
+    return img
 
 
 def main(out: Path) -> None:

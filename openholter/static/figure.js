@@ -2,16 +2,19 @@
 // browser, the Mac mini only serves the files.
 //
 // Body frame (same as the calibration): x = body's right, y = towards the head, z = out of
-// the chest. On the bed the head points to world -Z and the bed's long axis is world Z.
+// the chest. Lying on the floor the head points to world -Z and the body's long axis is world Z.
 //   roll  (deg): rotation around the body's long axis, 0 = supine, +90 = left side down
 //   pitch (deg): head end raised, 90 = sitting / standing
 import * as THREE from "./vendor/three.module.min.js";
 
 const SKIN = 0xc7d0e6, SKIN_DARK = 0x9aa6c2, STRAP = 0x161b26, POD = 0xff5470;
-const MATTRESS_TOP = 0.0;
-// the model is ~2.06 m in its own units; scale to an average adult (~1.77 m) so it fits the bed
+const FLOOR = 0.0; // an invisible floor; only the contact shadow shows it
+// the model is ~2.06 m in its own units; scale to an average adult (~1.77 m)
 const SIZE = 0.86;
-const CHEST_Z = -0.25; // chest position along the bed; the head end is -Z
+const CHEST_Z = -0.25; // chest position along world Z; the head end is -Z
+const FILL = 0.72; // the figure fills this share of the tile's shorter side
+const LIFT_VIEW = 0.08; // view shifted up by this share of the height: the figure stays above the tile's bottom fade and label row
+const ELEV_LYING = 30, ELEV_UPRIGHT = 12; // camera height above the floor, degrees
 
 const mat = (color, rough = 0.55) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.05, transparent: true });
 
@@ -120,14 +123,14 @@ const STRAIGHT = {
   hipR: [0, 0, 3], hipL: [0, 0, -3], kneeR: [4, 0, 0], kneeL: [4, 0, 0],
 };
 const SUPINE = STRAIGHT;
-// side lying, `down` = side against the mattress: knees drawn up, top leg forward, arms in front
+// side lying, `down` = side against the floor: knees drawn up, top leg forward, arms in front
 function sidePose(down) {
   const top = down === "L" ? "R" : "L", m = down === "L" ? 1 : -1; // m mirrors z for the other side
   return {
-    neck: [8, 0, 14 * m],
-    // lower arm forward under the pillow side, tilted up a little so it rests on (not in) the mattress
+    neck: [0, 0, 0], // head in line with the body
+    // lower arm forward, tilted up a little so it rests on (not in) the floor
     ["shoulder" + down]: [-80, 0, 14 * m], ["elbow" + down]: [-70, 0, 0],
-    // top arm relaxed: upper arm resting on the side, forearm down to the mattress in front of the belly
+    // top arm relaxed: upper arm resting on the side, forearm down to the floor in front of the belly
     ["shoulder" + top]: [-42, 0, -42 * m], ["elbow" + top]: [-55, 0, 0],
     // lower leg almost straight, upper leg resting a little forward with a soft knee
     ["hip" + down]: [-18, 0, 0], ["knee" + down]: [30, 0, 0],
@@ -161,23 +164,17 @@ function blendPose(roll, pitch) {
   return out;
 }
 
-function buildBed() {
-  const bed = new THREE.Group();
-  const mat = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.18, 2.15),
-    new THREE.MeshStandardMaterial({ color: 0x1d2535, roughness: 0.95 }));
-  mat.position.set(0, MATTRESS_TOP - 0.09, -0.05);
-  bed.add(mat);
-  const sheet = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.01, 2.16),
-    new THREE.MeshStandardMaterial({ color: 0x27324a, roughness: 1 }));
-  sheet.position.set(0, MATTRESS_TOP + 0.001, -0.05);
-  bed.add(sheet);
-  const pillow = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.42, 6, 16),
-    new THREE.MeshStandardMaterial({ color: 0x313d58, roughness: 1 }));
-  pillow.rotation.z = Math.PI / 2; pillow.scale.set(1, 1, 1.9);
-  pillow.position.set(0, MATTRESS_TOP + 0.05, -0.86);
-  bed.add(pillow);
-  return bed;
+// soft contact shadow: a radial gradient, dark in the middle and clear at the edge
+function shadowTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, "rgba(0,0,0,1)"); r.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
+const shadowStrength = () => (document.documentElement.dataset.theme === "light" ? 0.18 : 0.35);
+const calm = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 
@@ -203,7 +200,6 @@ export function createFigure(container, { interactive = false } = {}) {
   rim.position.set(-2, 1.2, -2);
   scene.add(rim);
 
-  scene.add(buildBed());
   // pitch (raise head end) -> base (lie down) -> roll (around the body's long axis)
   const pitchG = new THREE.Group();
   const base = new THREE.Group();
@@ -224,11 +220,16 @@ export function createFigure(container, { interactive = false } = {}) {
   pitchG.position.set(0, 0, CHEST_Z);
   scene.add(pitchG);
 
-  // soft contact shadow
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.7),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, MATTRESS_TOP + 0.004, CHEST_Z + 0.02);
+  // contact shadow following the footprint: a long oval lying down, a small round one under the feet standing
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, opacity: shadowStrength(), depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, FLOOR + 0.002, CHEST_Z + 0.02);
   scene.add(shadow);
+  const tmpBox = new THREE.Box3();
+  const box = new THREE.Box3(), boxC = new THREE.Vector3(), boxS = new THREE.Vector3();
+  // camera framing: eased separately so a lying <-> upright change glides (420 ms, ease-out)
+  let cam = null, camFrom = null, camTo = null, camT0 = 0, camW = 0, camH = 0;
+  let fitKey = "", fitMinY = 0; // the posed figure's box (boxC, boxS) with the floor offset not yet applied
 
   let target = { roll: 0, pitch: 0 }, cur = { roll: 0, pitch: 0 };
   let ghost = false, orbit = 0, raf = 0, last = 0, visible = true, dirty = true;
@@ -241,14 +242,43 @@ export function createFigure(container, { interactive = false } = {}) {
     const w = container.clientWidth || 200, h = container.clientHeight || 160;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // wide cards: three-quarter view from the foot end; narrow: a bit further back
-    const dist = w / h < 1.1 ? 3.2 : 2.6;
-    // seen from the foot end, slightly from world +X: lying on the left side the chest and strap face the camera
-    const ang = 0.6 + orbit;
-    camera.position.set(Math.sin(ang) * dist, 1.75, Math.cos(ang) * dist - 0.35);
-    camera.lookAt(0, 0.12, -0.3);
+    camera.setViewOffset(w, h, 0, h * LIFT_VIEW, w, h);
+    camW = w; camH = h;
     camera.updateProjectionMatrix();
     dirty = true;
+  }
+
+  // framing for the current pose: aim at the figure's bounding box centre (about the waist when
+  // standing) from a three-quarter view off the foot end, far enough that the box fills FILL of the
+  // shorter side of the tile
+  function framing() {
+    const lift = FLOOR - fitMinY;
+    const c = { x: boxC.x, y: boxC.y + lift, z: boxC.z };
+    const up = Math.max(0, Math.min(1, cur.pitch / 80));
+    const elev = THREE.MathUtils.degToRad(ELEV_LYING + (ELEV_UPRIGHT - ELEV_LYING) * up);
+    const vfov = THREE.MathUtils.degToRad(camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+    const fov = Math.min(vfov, hfov);
+    // half the longest side, shrunk for perspective: lying, the figure is seen at an angle from the
+    // foot end and looks much shorter than its box; standing, it is seen nearly side-on
+    const extent = (Math.max(boxS.x, boxS.y, boxS.z) * 0.5) / (1.12 + 0.38 * (1 - up));
+    return { ...c, d: extent / Math.tan((fov * FILL) / 2), elev };
+  }
+
+  function placeCamera(t) {
+    const f = framing();
+    if (!cam) cam = f;
+    const far = (a, b) => Math.abs(a.elev - b.elev) > 0.05 || Math.abs(a.d - b.d) / b.d > 0.15 || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 0.2;
+    if (calm()) cam = f;
+    else if (camTo && t - camT0 < 420) {
+      camTo = f;
+      const k = 1 - (1 - (t - camT0) / 420) ** 3; // ease-out
+      cam = Object.fromEntries(Object.keys(f).map((n) => [n, camFrom[n] + (f[n] - camFrom[n]) * k]));
+    } else if (far(cam, f)) { camFrom = cam; camTo = f; camT0 = t; }
+    else { cam = f; camTo = null; }
+    const ang = 0.6 + orbit; // seen from the foot end, slightly from world +X
+    const ch = Math.cos(cam.elev) * cam.d;
+    camera.position.set(cam.x + Math.sin(ang) * ch, cam.y + Math.sin(cam.elev) * cam.d, cam.z + Math.cos(ang) * ch);
+    camera.lookAt(cam.x, cam.y, cam.z);
   }
 
   function applyPose(t) {
@@ -258,15 +288,33 @@ export function createFigure(container, { interactive = false } = {}) {
     const pose = blendPose(cur.roll, cur.pitch);
     const d2r = THREE.MathUtils.degToRad;
     if (rig) for (const [name, [x, y, z]] of Object.entries(pose)) rig.joints[name].rotation.set(d2r(x), d2r(y), d2r(z));
-    // rest on the mattress: half-depth when on the back/front, shoulder half-width on the side
-    const lift = SIZE * Math.hypot(0.13 * Math.cos(r), 0.27 * Math.sin(r));
-    // upright: raise so the feet (1.36 below the chest) stand on the mattress
-    pitchG.position.y = MATTRESS_TOP + lift * Math.cos(p) + 1.36 * SIZE * Math.sin(p);
-    pitchG.position.z = CHEST_Z - Math.sin(p) * 0.3;
+    // rest exactly on the floor in every pose: measure the figure and put its lowest point on the floor, so standing feet never sink in and lying never floats. The
+    // measurement is redone only when the pose changes.
+    pitchG.position.set(0, 0, CHEST_Z - Math.sin(p) * 0.3);
+    const key = `${rig ? 1 : 0}|${cur.roll.toFixed(1)}|${cur.pitch.toFixed(1)}`;
+    if (key !== fitKey) {
+      fitKey = key;
+      pitchG.updateWorldMatrix(true, true);
+      // the rest-pose geometry box turned with the figure. Three.js's own box for a skinned mesh is
+      // computed once from whatever pose the bones had then (and counts the skeleton's transform
+      // twice for this rig), so it is not used.
+      box.makeEmpty();
+      rollG.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        const g = o.geometry;
+        if (!g.boundingBox) THREE.BufferGeometry.prototype.computeBoundingBox.call(g);
+        box.union(tmpBox.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
+      });
+      fitMinY = box.min.y; box.getCenter(boxC); box.getSize(boxS);
+    }
+    pitchG.position.y = FLOOR - fitMinY;
     // breathing + strap LED pulse make the figure feel alive without being distracting
     if (rig && rig.torso) rig.torso.scale.set(1.18, 1, 0.74 * (1 + Math.sin(t / 900) * 0.012));
     if (rig) rig.led.material.opacity = 0.55 + 0.45 * Math.max(0, Math.sin(t / 260));
-    shadow.material.opacity = 0.28 * Math.cos(p);
+    const cp = Math.cos(p);
+    shadow.scale.set(0.42 + 0.38 * cp, 0.42 + 1.28 * cp, 1); // 0.8 × 1.7 m lying, 0.42 m round standing
+    shadow.position.z = pitchG.position.z + 0.02 + (Math.sin(p) * 0.3);
+    shadow.material.opacity = shadowStrength();
   }
 
   function frame(t) {
@@ -278,8 +326,9 @@ export function createFigure(container, { interactive = false } = {}) {
     const k = 1 - Math.exp(-dt * 5);
     const dr = wrap(target.roll - cur.roll), dp = target.pitch - cur.pitch;
     if (Math.abs(dr) > 0.05 || Math.abs(dp) > 0.05) { cur.roll = wrap(cur.roll + dr * k); cur.pitch += dp * k; dirty = true; }
-    if (interactive) { orbit = Math.sin(t / 7000) * 0.35; layout(); }
+    if (interactive) orbit = Math.sin(t / 7000) * 0.35;
     applyPose(t);
+    placeCamera(t);
     renderer.render(scene, camera);
   }
 

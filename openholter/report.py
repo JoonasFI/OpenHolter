@@ -6,6 +6,7 @@ graphics with reportlab, so strips stay sharp when printed or zoomed.
 from __future__ import annotations
 
 import io
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -14,25 +15,64 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from . import posture as P
-from .analysis import read_result, run_analysis
+from .analysis import run_analysis
+from .marks import read_result_marked
 
 MM = 72 / 25.4  # points per millimetre
 PAGE_W, PAGE_H = 210 * MM, 297 * MM
 MARGIN = 14 * MM
 
-INK = (0.12, 0.14, 0.18)
-MUTED = (0.42, 0.46, 0.53)
+STATIC = Path(__file__).parent / "static"
+
+
+def _light_tokens() -> Dict[str, Tuple[float, float, float]]:
+    """The light theme's colours from tokens.css (the design system's), as RGB 0–1: paper is white,
+    so the report uses the same colours as the app in its light theme."""
+    out: Dict[str, Tuple[float, float, float]] = {}
+    try:
+        css = (STATIC / "tokens.css").read_text()
+        block = css[css.index(':root[data-theme="light"] {'):]
+        block = block[:block.index("}")]
+        for name, hexv in re.findall(r"--([\w-]+):\s*#([0-9a-fA-F]{6})\b", block):
+            out[name] = tuple(int(hexv[i:i + 2], 16) / 255 for i in (0, 2, 4))  # type: ignore[assignment]
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+_TOK = _light_tokens()
+INK = _TOK.get("text", (0.07, 0.10, 0.16))
+MUTED = _TOK.get("muted", (0.31, 0.36, 0.45))
 FAINT = (0.62, 0.65, 0.71)
 GRID_MINOR = (0.98, 0.86, 0.87)
 GRID_MAJOR = (0.94, 0.66, 0.69)
 ECG = (0.08, 0.09, 0.12)
-ACCENT = (0.86, 0.22, 0.33)
-SYM = (0.88, 0.33, 0.62)
+VES = _TOK.get("ves", (0.82, 0.10, 0.26))
+SVES = _TOK.get("sves", (0.56, 0.42, 0.0))
+SYM = _TOK.get("sym", (0.72, 0.20, 0.56))       # magenta: symptom marks
+SYSTEM = _TOK.get("system", (0.24, 0.29, 0.34))  # counts that mix VES and SVES
+UNCLASSED = INK                                   # an extra beat found from strap RR only
+# posture classes: the design tokens' light theme (--p-supine …), as in the app
 POSTURE_RGB = {
-    "supine": (0.49, 0.55, 1.0), "left": (0.2, 0.78, 0.71), "right": (0.96, 0.69, 0.3),
-    "prone": (0.75, 0.52, 0.99), "upright": (0.58, 0.64, 0.72), "moving": (0.8, 0.82, 0.86),
-    "unknown": (0.9, 0.9, 0.92),
+    "supine": _TOK.get("p-supine", (0.357, 0.388, 0.910)), "left": _TOK.get("p-left", (0.051, 0.580, 0.533)),
+    "right": _TOK.get("p-right", (0.608, 0.333, 0.200)), "prone": _TOK.get("p-prone", (0.576, 0.200, 0.918)),
+    "upright": _TOK.get("p-upright", (0.392, 0.455, 0.545)), "moving": (0.80, 0.82, 0.86), "unknown": (0.9, 0.9, 0.92),
 }
+FONT = "Helvetica"
+
+
+def _font() -> str:
+    """Montserrat, the app's own font (bundled, one weight), embedded in the PDF; Helvetica if it is missing."""
+    global FONT
+    if FONT == "Helvetica":
+        try:
+            from reportlab.pdfbase import pdfmetrics
+            from reportlab.pdfbase.ttfonts import TTFont
+            pdfmetrics.registerFont(TTFont("Montserrat", str(STATIC / "fonts" / "Montserrat-Medium.ttf")))
+            FONT = "Montserrat"
+        except Exception:  # noqa: BLE001 - a report in Helvetica beats no report
+            pass
+    return FONT
 _LANG = {"lang": "fi"}  # set per report by build_report (the worker builds one report at a time)
 
 
@@ -80,6 +120,11 @@ def _num(x: float, d: int = 1) -> str:
     return s if _LANG["lang"] == "en" else s.replace(".", ",")
 
 
+def _rate(x: float) -> str:
+    """A rate as on the web: whole numbers from 10 up, one decimal below."""
+    return _num(x, 1 if x < 10 else 0)
+
+
 def _baseline_removed(v: np.ndarray, fs: float) -> np.ndarray:
     """Subtract a 1 s moving average (display only)."""
     k = max(3, int(fs))
@@ -92,10 +137,10 @@ class Report:
         from .sessions import assemble
 
         self.dir = session_dir
-        self.res = read_result(session_dir)
+        self.res = read_result_marked(session_dir)  # with the hand marks on extra beats
         if self.res is None or self.res.get("version") is None:
             run_analysis(str(session_dir), str(home))
-            self.res = read_result(session_dir)
+            self.res = read_result_marked(session_dir)  # with the hand marks on extra beats
         self.s = assemble(session_dir)
         self.meta = self.s.meta
         self.t0 = self.meta["started_wall_ns"] / 1e9
@@ -103,14 +148,21 @@ class Report:
         cal, _ = P.CalibrationStore(home).for_session(session_dir, self.meta)
         self.cls = None
         if cal is not None:
-            self.cls = P.classify_night(P.per_second(self.s.acc_t, self.s.acc_mg, self.dur), cal)["cls"]
+            sec = P.per_second(self.s.acc_t, self.s.acc_mg, self.dur)
+            self.cls = P.classify_night(sec, P.oriented(cal, sec))["cls"]
         ect = (self.res or {}).get("ectopy", (self.res or {}).get("ectopy_rr")) or {}
         self.ectopics = np.array(ect.get("events") or [], dtype=float)
+        self.ect_kind = {round(float(d["t"]), 2): d.get("kind") for d in ect.get("details") or []}
         self.symptoms = [((e["wall_ns"] / 1e9) - self.t0, e.get("note", ""))
                          for e in self.meta.get("events", []) if e.get("kind") == "symptom" and e.get("wall_ns")]
         self.page = 0
 
     # ------------------------------------------------------------------ helpers
+
+    def ect_color(self, t: float) -> Tuple[float, float, float]:
+        """A mark in its beat class's colour, as in the app: VES red, SVES yellow, unclassed ink."""
+        k = self.ect_kind.get(round(float(t), 2))
+        return VES if k == "ves" else SVES if k == "sves" else UNCLASSED
 
     def kind_label(self, t: float) -> str:
         for d in ((self.res or {}).get("ectopy") or {}).get("details") or []:
@@ -138,13 +190,25 @@ class Report:
 
     def text(self, c: Any, x: float, y: float, s: str, size: float = 9, color=INK, bold: bool = False, align: str = "l") -> None:
         c.setFillColorRGB(*color)
-        c.setFont("Helvetica-Bold" if bold else "Helvetica", size)
+        font = _font()
+        c.setFont(font if font != "Helvetica" else ("Helvetica-Bold" if bold else "Helvetica"), size)
         if align == "r":
             c.drawRightString(x, y, s)
         elif align == "c":
             c.drawCentredString(x, y, s)
         else:
             c.drawString(x, y, s)
+
+    def clock_note(self) -> str:
+        """" (arvio)" when the recorder's clock was not set: the clock times may be off."""
+        r = self.meta.get("recorder")
+        return f" ({T('arvio', 'estimate')})" if isinstance(r, dict) and r.get("clock_set") is False else ""
+
+    def demo_note(self, long: bool = False) -> str:
+        """" · Demo" for simulated ECG (the phone's demo strap or this app's simulator)."""
+        if (self.meta.get("device") or {}).get("address") not in ("demo", "simulated"):
+            return ""
+        return f"  ·  {T('Demo, simuloitu EKG', 'Demo, simulated ECG')}" if long else " · Demo"
 
     def new_page(self, c: Any, title: str) -> float:
         if self.page:
@@ -153,9 +217,9 @@ class Report:
         c.setFillColorRGB(1, 1, 1)  # explicit paper: some viewers show transparent pages as black
         c.rect(0, 0, PAGE_W, PAGE_H, stroke=0, fill=1)
         start = datetime.fromtimestamp(self.t0)
-        self.text(c, MARGIN, PAGE_H - 10 * MM, f"OpenHolter · {T('EKG-tallenne', 'ECG recording')} {_date(start)} {_clock(self.t0)}–{_clock(self.t0 + self.dur)}", 7.5, MUTED)
+        self.text(c, MARGIN, PAGE_H - 10 * MM, f"OpenHolter · {T('EKG-tallenne', 'ECG recording')} {_date(start)} {_clock(self.t0)}–{_clock(self.t0 + self.dur)}{self.clock_note()}{self.demo_note()}", 7.5, MUTED)
         self.text(c, PAGE_W - MARGIN, PAGE_H - 10 * MM, f"{T('sivu', 'page')} {self.page}", 7.5, MUTED, align="r")
-        self.text(c, MARGIN, 8 * MM, T("Tutkimuskäyttöön, ei lääkinnällinen laite. Ei korvaa lääkärin arviota. Sydänoireissa ota yhteys lääkäriin, hätätilanteessa soita 112.", "For research use, not a medical device. Does not replace a doctor's assessment. If you have heart symptoms, contact a doctor; in an emergency call 112 / 911."), 7, FAINT)
+        self.text(c, MARGIN, 8 * MM, T("Tutkimuskäyttöön, ei lääkinnällinen laite. Ei korvaa lääkärin arviota. Sydänoireissa ota yhteys lääkäriin, hätätilanteessa soita 112.", "For research use, not a medical device. Does not replace a doctor's assessment. If you have heart symptoms, contact a doctor; in an emergency call 112 / 911."), 6.5, FAINT)
         self.text(c, MARGIN, PAGE_H - 20 * MM, title, 15, INK, bold=True)
         return PAGE_H - 27 * MM
 
@@ -165,7 +229,7 @@ class Report:
         start = datetime.fromtimestamp(self.t0)
         y = self.new_page(c, f"{WEEKDAYS[_LANG['lang']][start.weekday()].capitalize()} {_date(start)}")
         dev = self.meta.get("device") or {}
-        self.text(c, MARGIN, y, f"{_clock(self.t0)}–{_clock(self.t0 + self.dur)}  ·  {_dur(self.dur)}  ·  {dev.get('name') or 'Polar H10'}"
+        self.text(c, MARGIN, y, f"{_clock(self.t0)}–{_clock(self.t0 + self.dur)}{self.clock_note()}  ·  {_dur(self.dur)}  ·  {dev.get('name') or 'Polar H10'}{self.demo_note(long=True)}"
                   f"  ·  {T('yksikytkentäinen EKG 130 Hz', 'single-lead ECG 130 Hz')}", 9, MUTED)
         y -= 9 * MM
 
@@ -182,9 +246,11 @@ class Report:
              T("EKG:n R-piikit", "R peaks from the ECG") if ect.get("method") == "ecg" else T("vyön RR-välit", "strap's RR intervals")),
             (T("Lisälyönnit*", "Extra beats*"), f"{ect.get('count', 0):,}".replace(",", " "),
              f"VES {ect['ves']} · SVES {ect['sves']} · {T('pareja', 'couplets')} {ect.get('couplets', 0)}" if "ves" in ect else f"{_num((ect.get('share') or 0) * 100, 2)} % {T('lyönneistä', 'of beats')}"),
-            (T("Lisälyöntejä / h", "Extra beats / h"), _num(ect.get("count", 0) / max(self.dur / 3600, 1e-6)), f"{T('bigeminiajaksoja', 'bigeminy runs')} {ect.get('bigeminy_runs', 0)}"),
+            (T("Lisälyöntejä / h", "Extra beats / h"), _rate(ect.get("count", 0) / max(self.rate_hours(ect), 1e-6)),
+             (f"{T('luotettavaa signaalia', 'reliable signal')} {_num(ect['clean_s'] / 3600)} h" if self.rate_hours(ect) != self.dur / 3600
+              else f"{T('bigeminiajaksoja', 'bigeminy runs')} {ect.get('bigeminy_runs', 0)}")),
             ("RMSSD", f"{round(hrv['rmssd_median'])} ms" if hrv.get("rmssd_median") else "–", T("mediaani, 5 min ikkunat", "median, 5 min windows")),
-            (T("Oiremerkinnät", "Symptom marks"), str(len(self.symptoms)), T("Tunsin lisälyönnin -painike", "'I felt an extra beat' button")),
+            (T("Oiremerkinnät", "Symptom marks"), str(len(self.symptoms)), T("Merkitse oire -painike", "Mark symptom button")),
         ]
         tw = (PAGE_W - 2 * MARGIN) / 4
         for i, (k, v, sub) in enumerate(tiles):
@@ -195,7 +261,10 @@ class Report:
             self.text(c, x + 3.5 * MM, yy - 2.5 * MM, k.upper(), 6.5, MUTED, bold=True)
             self.text(c, x + 3.5 * MM, yy - 8.5 * MM, v, 13, INK, bold=True)
             self.text(c, x + 3.5 * MM, yy - 11.8 * MM, sub, 6.5, MUTED)
-        y -= 37 * MM
+        review = self.review_line(ect)
+        if review:
+            self.text(c, MARGIN, y - 34 * MM, review, 7, MUTED)
+        y -= (41 if review else 37) * MM
 
         y = self.timeline(c, y)
         y -= 6 * MM
@@ -205,11 +274,55 @@ class Report:
         if self.symptoms:
             y -= 5 * MM
             self.symptom_table(c, y)
-        self.text(c, MARGIN, 15 * MM, T("* EKG:stä tunnistetut ennenaikaiset lyönnit, joita seuraa tauko. VES = leveä tai erimuotoinen QRS (todennäköisesti kammioperäinen),", "* Premature beats detected from the ECG, followed by a pause. VES = wide or differently shaped QRS (probably ventricular),"), 6.5, MUTED)
-        self.text(c, MARGIN, 12 * MM, T("  SVES = normaalimuotoinen (todennäköisesti eteisperäinen). Yksikytkentäinen 130 Hz:n EKG: luokittelu on suuntaa antava, ei diagnoosi.", "  SVES = normally shaped (probably supraventricular). Single-lead 130 Hz ECG: the classification is indicative, not a diagnosis."), 6.5, MUTED)
+        self.text(c, MARGIN, 18 * MM, T("* EKG:stä tunnistetut ennenaikaiset lyönnit, joita seuraa tauko. VES = leveä tai erimuotoinen QRS (todennäköisesti kammioperäinen),", "* Premature beats detected from the ECG, followed by a pause. VES = wide or differently shaped QRS (probably ventricular),"), 6.5, MUTED)
+        self.text(c, MARGIN, 15 * MM, T("  SVES = normaalimuotoinen (todennäköisesti eteisperäinen). Yksikytkentäinen 130 Hz:n EKG: luokittelu on suuntaa antava, ei diagnoosi.", "  SVES = normally shaped (probably supraventricular). Single-lead 130 Hz ECG: the classification is indicative, not a diagnosis."), 6.5, MUTED)
+        note = self.noise_note()
+        if note:
+            self.text(c, MARGIN, 12 * MM, "  " + note, 6.5, MUTED)  # clear of the disclaimer at 8 mm
+
+    def review_line(self, ect: dict) -> str:
+        """Whether the extra beats were checked by hand, under the tiles: the doctor should know."""
+        rv = (ect.get("review") or {}).get("all")
+        if not rv:
+            return ""
+        n = ect.get("count", 0)
+        checked = (n - rv["unreviewed"]) + rv["noise"] > 0
+        if rv["unreviewed"] == 0 and checked:
+            state = T("Tarkistettu käsin", "Checked by hand")
+        elif checked:
+            state = T("{0} havaintoa tarkistamatta", "{0} findings unchecked").format(rv["unreviewed"])
+        else:
+            state = T("Automaattinen analyysi, ei tarkistettu", "Automatic analysis, not checked")
+        extra = []
+        if rv["noise"]:
+            extra.append(T("häiriöksi merkitty {0}", "marked as noise {0}").format(rv["noise"]))
+        if rv["added"]:
+            extra.append(T("lisätty käsin {0}", "added by hand {0}").format(rv["added"]))
+        orig = f" · {T('automaattinen analyysi', 'automatic analysis')} {rv['auto']}, " + ", ".join(extra) if extra else ""
+        return f"{T('Lisälyönnit', 'Extra beats')}: {state}{orig}."
+
+    def rate_hours(self, ect: Dict[str, Any]) -> float:
+        """Hours that extra beats per hour are counted over: with the noise filter, the time with a
+        clean enough signal (noise is not counted as time without extra beats)."""
+        if ect.get("method") == "ecg" and ect.get("noise_filter") and ect.get("clean_s"):
+            return min(ect["clean_s"], self.dur) / 3600
+        return self.dur / 3600
+
+    def noise_note(self) -> str:
+        ect = (self.res or {}).get("ectopy") or {}
+        if ect.get("method") != "ecg":
+            return ""
+        filt = sum(1 for e in ect.get("set_aside") or [] if e.get("reason") != "manual") if ect.get("noise_filter") else 0
+        parts = []
+        if filt:
+            parts.append(T(f"Kohinan vuoksi pois jätetty {filt} havaintoa.", f"{filt} detections left out because of noise."))
+        # hand marks are told in the review line under the tiles, not again here
+        if not ect.get("noise_filter"):
+            parts.append(T("Kohinasuodatus oli pois päältä.", "The noise filter was off."))
+        return " ".join(parts)
 
     def timeline(self, c: Any, y: float) -> float:
-        x0, w = MARGIN + 14 * MM, PAGE_W - 2 * MARGIN - 14 * MM
+        x0, w = MARGIN + 19 * MM, PAGE_W - 2 * MARGIN - 19 * MM
         X = lambda t: x0 + t / max(self.dur, 1) * w
         self.text(c, MARGIN, y, T("AIKAJANA", "TIMELINE"), 7, MUTED, bold=True)
         y -= 4 * MM
@@ -220,7 +333,7 @@ class Report:
         top = max(5, counts.max() if len(counts) else 5)
         self.text(c, MARGIN, y - 4 * MM, T("Lisälyönnit", "Extra beats"), 6.5, MUTED)
         self.text(c, MARGIN, y - 7 * MM, "/ 10 min", 6.5, FAINT)
-        c.setFillColorRGB(*ACCENT)
+        c.setFillColorRGB(*SYSTEM)  # VES and SVES together: neither class's colour
         for i, n in enumerate(counts):
             if n:
                 bh = n / top * h
@@ -454,7 +567,7 @@ class Report:
             t = max(0.0, min(t, self.dur - sec))
             p, hr = self.posture_at(t + sec / 2), self.hr_at(t + sec / 2)
             extra = "  ·  ".join(x for x in (LABEL.get(p) if p else None, f"{round(hr)} bpm" if hr else None) if x)
-            marks = [(st, SYM) for st, _ in self.symptoms] + [(e, ACCENT) for e in self.ectopics[(self.ectopics > t) & (self.ectopics < t + sec)]]
+            marks = [(st, SYM) for st, _ in self.symptoms] + [(e, self.ect_color(e)) for e in self.ectopics[(self.ectopics > t) & (self.ectopics < t + sec)]]
             self.strip(c, MARGIN + 3 * MM, y - 3 * MM, t, sec, f"{cap}{'  ·  ' + extra if extra else ''}", marks)
             y -= 40 * MM
 
@@ -466,8 +579,8 @@ class Report:
         w = PAGE_W - MARGIN - x0
         rows = int(np.ceil(self.dur / row_s))
         y = self.new_page(c, T("Koko tallenne", "Full disclosure"))
-        self.text(c, MARGIN, y, T("1 minuutti riviä kohden, 2,9 mm/s · 4 mm/mV.  Punainen = lisälyönti, violetti = oiremerkintä, harmaa = ei dataa.",
-                                  "1 minute per row, 2.9 mm/s · 4 mm/mV.  Red = extra beat, violet = symptom mark, grey = no data."), 7, MUTED)
+        self.text(c, MARGIN, y, T("1 minuutti riviä kohden, 2,9 mm/s · 4 mm/mV.  Punainen = VES, keltainen = SVES, magenta = oiremerkintä, harmaa = ei dataa.",
+                                  "1 minute per row, 2.9 mm/s · 4 mm/mV.  Red = VES, yellow = SVES, magenta = symptom mark, grey = no data."), 7, MUTED)
         y -= 6 * MM
         scale = 4 * MM / 1000.0
         cols = int(w / (0.3 * MM))
@@ -505,7 +618,7 @@ class Report:
             # marks
             for e in self.ectopics[(self.ectopics >= a) & (self.ectopics < a + row_s)] if len(self.ectopics) else []:
                 xx = x0 + (e - a) / row_s * w
-                c.setFillColorRGB(*ACCENT); c.rect(xx - 0.3, y - 1.4 * MM, 0.8, 1.2 * MM, stroke=0, fill=1)
+                c.setFillColorRGB(*self.ect_color(e)); c.rect(xx - 0.3, y - 1.4 * MM, 0.8, 1.2 * MM, stroke=0, fill=1)
             for st, _ in self.symptoms:
                 if a <= st < a + row_s:
                     xx = x0 + (st - a) / row_s * w

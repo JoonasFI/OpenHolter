@@ -42,9 +42,26 @@ def setup_logging(cfg, verbose: bool = False, stderr: bool = True) -> None:
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
 
-async def _run(cfg, simulate: bool, stop: "asyncio.Event | None" = None, on_ready=None) -> None:
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def listen_host(cfg, local_only: bool = False) -> str:
+    """Where the web server listens. The desktop app (`local_only`) works on its own and is always this
+    computer only; the service listens where config.json says (the local network by default). Without
+    a password on the network the log says so."""
+    if local_only:
+        return "127.0.0.1"
+    if cfg.host not in LOOPBACK and not cfg.auth.password_hash:
+        logging.getLogger("openholter").warning(
+            "visible on the local network (%s) without a password: set one with `%s -m openholter set-password`",
+            cfg.host, sys.executable)
+    return cfg.host
+
+
+async def _run(cfg, simulate: bool, stop: "asyncio.Event | None" = None, on_ready=None, local_only: bool = False) -> None:
     """Collector, web server and analysis until `stop` is set (by default: Ctrl+C or SIGTERM).
-    `on_ready(collector, loop, stop)` is called once everything has been started."""
+    `on_ready(collector, loop, stop)` is called once everything has been started. `local_only`: the
+    desktop app, which never listens beyond this computer."""
     import uvicorn
 
     from .collector import Collector
@@ -53,6 +70,7 @@ async def _run(cfg, simulate: bool, stop: "asyncio.Event | None" = None, on_read
 
     # Analysis workers are spawned processes that read the cwd; make it one we always own.
     os.chdir(cfg.home)
+    cfg.listen_host, cfg.desktop_app = listen_host(cfg, local_only), local_only  # for the settings page
     hub = LiveHub()
     factory = None
     if simulate:
@@ -66,14 +84,14 @@ async def _run(cfg, simulate: bool, stop: "asyncio.Event | None" = None, on_read
     from .analysis import Analyzer
     analyzer = Analyzer(cfg, collector)
     app = create_app(cfg, collector, hub, analyzer)
-    server = uvicorn.Server(uvicorn.Config(app, host=cfg.host, port=cfg.port, log_config=None, ws="websockets"))
+    server = uvicorn.Server(uvicorn.Config(app, host=cfg.listen_host, port=cfg.port, log_config=None, ws="websockets"))
     server.install_signal_handlers = lambda: None  # handled below
     loop = asyncio.get_running_loop()
     if stop is None:
         stop = asyncio.Event()
         _stop_on_signals(loop, stop)
     tasks = [loop.create_task(collector.run()), loop.create_task(server.serve()), loop.create_task(analyzer.run())]
-    logging.getLogger("openholter").info("OpenHolter on http://%s:%s %s", cfg.host, cfg.port, "(simulator)" if simulate else "")
+    logging.getLogger("openholter").info("OpenHolter on http://%s:%s %s", cfg.listen_host, cfg.port, "(simulator)" if simulate else "")
     if on_ready:
         on_ready(collector, loop, stop)
     await stop.wait()
@@ -167,7 +185,7 @@ def main() -> None:
     sn.add_argument("--hours", type=float, default=7.5)
     sn.add_argument("--days-ago", type=int, default=1)
     sn.add_argument("--seed", type=int, default=11)
-    im = sub.add_parser("import", help="tuo puhelimella tehty tallenne (zip)")
+    im = sub.add_parser("import", help="tuo puhelimella tehty tallenne (ZIP)")
     im.add_argument("archive", type=Path, nargs="+")
     sub.add_parser("set-password", help="aseta käyttöliittymän salasana (basic auth)")
     sub.add_parser("doctor", help="tarkista ympäristö ja Bluetooth-oikeus")
@@ -176,6 +194,7 @@ def main() -> None:
     va.add_argument("--incartdb", type=Path, help="puretun St Petersburg INCART -tietokannan kansio (jossa I01.hea …)")
     va.add_argument("--svdb", type=Path, help="puretun MIT-BIH Supraventricular Arrhythmia Database -kansion polku")
     va.add_argument("--afdb", type=Path, help="puretun MIT-BIH Atrial Fibrillation Database -kansion polku (files)")
+    va.add_argument("--nstdb", type=Path, help="puretun MIT-BIH Noise Stress Test Database -kansion polku")
     va.add_argument("--bidmc", type=Path, help="BIDMC PPG and Respiration Dataset -kansio (hengitystiheys EKG:stä)")
     va.add_argument("--cebs", type=Path, help="CEBS-kansio (hengitystiheys rintakehän liikkeestä ja EKG:stä)")
     va.add_argument("--out", type=Path, default=Path("docs/validation"))
@@ -183,8 +202,8 @@ def main() -> None:
     if args.cmd == "validate":
         from .analysis import ANALYSIS_VERSION
         from .validation import validate, validate_afdb
-        if not (args.mitdb or args.incartdb or args.svdb or args.afdb or args.bidmc or args.cebs):
-            p.error("anna ainakin yksi: --mitdb, --incartdb, --svdb, --afdb, --bidmc, --cebs")
+        if not (args.mitdb or args.incartdb or args.svdb or args.afdb or args.nstdb or args.bidmc or args.cebs):
+            p.error("anna ainakin yksi: --mitdb, --incartdb, --svdb, --afdb, --nstdb, --bidmc, --cebs")
         if args.bidmc or args.cebs:
             from .respiration import RESP_VERSION
             from .validate_resp import validate_bidmc, validate_cebs
@@ -192,7 +211,8 @@ def main() -> None:
                 if db:
                     fn(db, args.out)
                     print(f"Tulokset: {args.out / f'{kind}-resp-v{RESP_VERSION}-results.json'}")
-        for kind, db in (("mitdb", args.mitdb), ("incartdb", args.incartdb), ("svdb", args.svdb), ("afdb", args.afdb)):
+        for kind, db in (("mitdb", args.mitdb), ("incartdb", args.incartdb), ("svdb", args.svdb), ("afdb", args.afdb),
+                         ("nstdb", args.nstdb)):
             if db:
                 validate_afdb(db, args.out) if kind == "afdb" else validate(db, args.out, kind)
                 print(f"Tulokset: {args.out / f'{kind}-v{ANALYSIS_VERSION}-results.json'}")
@@ -216,14 +236,23 @@ def main() -> None:
                            progress=lambda f: print(f"\r{f * 100:5.1f} %", end="", flush=True))
         print(f"\nKirjoitettu {d}")
     elif cmd == "import":
-        from .storage import import_session
+        from .storage import import_session, import_tree
         failed = False
         for a in args.archive:
-            try:
-                print(f"Tuotu: {import_session(a, cfg.sessions_dir)}")
+            try:  # a zip, or a folder holding one recording or several
+                results = import_tree(Path(a), cfg.sessions_dir) if Path(a).is_dir() else import_session(Path(a), cfg.sessions_dir)
             except (OSError, ValueError) as e:
                 failed = True
                 print(f"Ei tuotu: {a}: {e}", file=sys.stderr)
+                continue
+            for r in results:
+                if r["status"] == "imported":
+                    print(f"Tuotu: {r['id']}")
+                elif r["status"] == "exists":
+                    print(f"Oli jo tallenteissa: {r['id']}")
+                else:
+                    failed = True
+                    print(f"Ei tuotu: {a}/{r['folder']}: {r['detail']}", file=sys.stderr)
         if failed:
             sys.exit(1)
     elif cmd == "set-password":

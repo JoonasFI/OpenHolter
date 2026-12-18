@@ -328,6 +328,90 @@ def test_v5_sves_runs_af_and_late_ves():
     assert ect["ves_morphology_only"] >= len(late)
 
 
+def test_noise_filter_sets_noise_aside_keeps_real_ves():
+    """Analysis v8: bursts of sharp spikes (electrode noise) produce false extra beats; the filter
+    sets them aside (listed in noise_events) and keeps premature VES between clean beats."""
+    from openholter.beats import classify_beats
+    from openholter.simulator import SyntheticBody
+    rng = np.random.default_rng(8)
+    dur = 900.0
+    beats, ves = [(0.5, "N")], []
+    t = 0.5
+    while t < dur + 5:
+        rr = 0.95 * (1 + rng.normal(0, 0.01))
+        if 90 < t < 840 and len(beats) % 40 == 0:  # VES: 30 % early, compensatory pause
+            t += 0.7 * rr
+            beats.append((t, "V"))
+            ves.append(t)
+            t += 1.3 * rr
+        else:
+            t += rr
+        beats.append((t, "N"))
+    body = SyntheticBody(seed=8, night=False)
+    body.beats = beats
+    fs = 130.0
+    uv = body.ecg(0, int(dur * fs), fs).astype(float)
+    amp = np.percentile(np.abs(uv - np.median(uv)), 99.5)
+    for c in np.arange(120, 840, 37.0):  # 3 s bursts of random sharp spikes up to the QRS height
+        i0 = int(c * fs)
+        for j in rng.integers(i0, i0 + int(3 * fs), 40):
+            uv[j] += rng.choice([-1, 1]) * rng.uniform(0.5, 1.1) * amp
+    tt = np.arange(len(uv)) / fs
+    on = classify_beats(tt, uv, fs, dur, None)
+    off = classify_beats(tt, uv, fs, dur, None, noise_filter=False)
+    near = lambda a, x: len(a) > 0 and np.min(np.abs(np.asarray(a) - x)) < 0.06
+    false = lambda res: [d for d in res["details"] if not near(ves, d["t"])]
+    assert len(false(off)) >= 10, len(false(off))  # the bursts do fool the classifier
+    assert len(false(on)) <= len(false(off)) // 3, (len(false(on)), len(false(off)))
+    assert on["noise_events"] and all(e["reason"] in ("noise", "lonely") for e in on["noise_events"])
+    # VES clear of the bursts (a beat inside a burst is rightly in doubt) are all kept
+    bursts = np.arange(120, 840, 37.0)
+    clear = [x for x in ves if not np.any((x > bursts - 2.0) & (x < bursts + 5.0))]
+    found = lambda res: np.mean([near([d["t"] for d in res["details"] if d["kind"] == "ves"], x) for x in clear])
+    assert len(clear) >= 8 and found(on) >= found(off) >= 0.9, (len(clear), found(on), found(off))
+
+
+def test_belt_view_and_hand_marks():
+    """v8: the strap's own RR intervals confirm or contradict a premature beat; hand marks move
+    detections in and out of the counts without touching the analysis file."""
+    import json
+    import tempfile
+    from openholter.analysis import belt_view
+    from openholter.marks import apply_marks, read_marks, set_mark, settle_suggestions
+    rr_t = np.arange(0, 20, 0.8) + 0.8
+    rr_ms = np.full(len(rr_t), 800.0)
+    d = {"t": 10.0, "premature": True, "rr_ms": 480, "pause_ms": 1120}
+    assert belt_view(rr_t, rr_ms, d) == "clean"  # steady 800 ms: the strap saw no premature beat
+    rr2 = rr_ms.copy()
+    k = int(np.searchsorted(rr_t, 10.0))
+    rr2[k], rr2[k + 1] = 485, 1115
+    assert belt_view(rr_t, rr2, d) == "confirms"
+    assert belt_view(rr_t, rr_ms, {**d, "premature": False}) is None
+    assert belt_view(rr_t[:3], rr_ms[:3], d) is None  # too little strap data: no verdict
+    det = lambda t, kind="ves": {"t": t, "kind": kind, "premature": True, "posture": "supine"}
+    result = {"posture": {"seconds": {"supine": 3600}},
+              "ectopy": {"method": "ecg", "beats": 4000, "count": 3, "share": 3 / 4000, "ves": 2, "sves": 1,
+                         "t0_wall": 1.8e9, "details": [det(100.0), det(200.0), det(300.0, "sves")],
+                         "noise_events": [{**det(150.0), "reason": "noise"}],
+                         "by_posture": {"supine": {"count": 3, "per_hour": 3.0, "share": 0.00075, "beats": 4000}}}}
+    with tempfile.TemporaryDirectory() as tmp:
+        sd = Path(tmp)
+        set_mark(sd, 100.02, "noise")  # within 50 ms of the beat at 100.0
+        set_mark(sd, 150.0, "sure")
+        set_mark(sd, 300.0, "suggested")
+        e = apply_marks(result, read_marks(sd))["ectopy"]
+        assert [x["t"] for x in e["details"]] == [150.0, 200.0, 300.0]
+        assert e["ves"] == 2 and e["count"] == 3 and e["manual"] == {"noise": 1, "sure": 1, "suggested": 1}
+        assert [x["reason"] for x in e["set_aside"]] == ["manual"]
+        assert result["ectopy"]["details"][0]["t"] == 100.0  # the analysis itself is unchanged
+        settle_suggestions(sd, accept=True)
+        e = apply_marks(result, read_marks(sd))["ectopy"]
+        assert e["sves"] == 0 and e["count"] == 2 and e["by_posture"]["supine"]["count"] == 2
+        assert e["by_posture"]["supine"]["per_hour"] == 2.0
+        set_mark(sd, 100.0, None)
+        assert [m["t"] for m in json.loads((sd / "marks.json").read_text())["marks"]] == [150.0, 300.0]
+
+
 def test_frequent_atrial_beats_are_not_af():
     """An irregular rhythm with P waves (frequent atrial extra beats) is not reported as AF, and its
     SVES are kept. This is what v5 got wrong: it took such recordings for atrial fibrillation."""
@@ -455,11 +539,11 @@ def test_import_recording_from_phone():
         return path
 
     def refused(archive, root):
+        """True when nothing was imported: the zip as a whole refused, or its one recording."""
         try:
-            import_session(archive, root)
+            return all(r["status"] != "imported" for r in import_session(archive, root))
         except ValueError:
             return True
-        return False
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -473,11 +557,51 @@ def test_import_recording_from_phone():
         assert refused(tmp / "text.zip", root)
         assert list(root.iterdir()) == []
 
-        d = import_session(pack(tmp / "ok.zip", good, extra=("../evil", f"{sid}/../../evil", f"{sid}/cache/x.npz")), root)
+        res = import_session(pack(tmp / "ok.zip", good, extra=("../evil", f"{sid}/../../evil", f"{sid}/cache/x.npz")), root)
+        assert [(r["id"], r["status"]) for r in res] == [(sid, "imported")]
+        d = root / sid
         assert read_meta(d) == good
         assert sorted(p.name for p in d.iterdir()) == ["chunk-0000.rec.gz", "meta.json", "phone.jsonl"]
         assert [p.name for p in (tmp / "data").iterdir()] == ["sessions"] and not (tmp / "evil").exists()
-        assert refused(tmp / "ok.zip", root)  # never overwrites
+        assert [r["status"] for r in import_session(tmp / "ok.zip", root)] == ["exists"]  # never overwrites
+
+
+def test_import_folders():
+    """A renamed folder, one nested once more, and a folder of several: the id comes from meta.json,
+    already imported ones are reported, and the user's own folder is left as it was."""
+    import json
+    import zipfile
+
+    from openholter.storage import import_session, import_tree
+
+    def rec(d, sid, state="closed", log="recorder.jsonl"):
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps({"id": sid, "state": state, "chunks": ["chunk-0000.rec.gz"]}))
+        (d / "chunk-0000.rec.gz").write_bytes(gzip.compress(b""))
+        (d / log).write_text("{}\n")
+        (d / "notes.txt").write_text("not ours")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        root = tmp / "data" / "sessions"
+        root.mkdir(parents=True)
+        src = tmp / "sessions"
+        rec(src / "2026-12-01_220000 2", "2026-12-01_220000")
+        rec(src / "nested" / "2026-12-02_220000", "2026-12-02_220000", log="phone.jsonl")
+        rec(src / "2026-12-03_220000", "2026-12-03_220000", state="recording")
+        res = {r["id"]: r["status"] for r in import_tree(src, root)}
+        assert res == {"2026-12-01_220000": "imported", "2026-12-02_220000": "imported", "2026-12-03_220000": "error"}
+        assert sorted(p.name for p in (root / "2026-12-01_220000").iterdir()) == ["chunk-0000.rec.gz", "meta.json", "recorder.jsonl"]
+        assert (src / "2026-12-01_220000 2" / "meta.json").exists()  # copied, not moved
+        assert [r["status"] for r in import_tree(src / "nested", root)] == ["exists"]
+
+        z = tmp / "two.zip"  # a zip of a folder of several, made by Finder
+        with zipfile.ZipFile(z, "w") as f:
+            for sid in ("2026-12-04_220000", "2026-12-05_220000"):
+                f.writestr(f"sessions/{sid}/meta.json", json.dumps({"id": sid, "state": "closed", "chunks": []}))
+                f.writestr(f"__MACOSX/sessions/{sid}/._meta.json", "x")
+        assert sorted(r["id"] for r in import_session(z, root) if r["status"] == "imported") == ["2026-12-04_220000", "2026-12-05_220000"]
+        assert sorted(p.name for p in root.parent.iterdir()) == ["sessions"]
 
 
 def test_import_over_http():
@@ -537,11 +661,12 @@ def test_import_over_http():
             good = {"id": sid, "state": "closed", "chunks": ["chunk-0000.rec.gz"]}
             assert await post(app, b"not a zip") == (400, {"error": "not_zip", "id": None, "detail": "not a zip file"})
             status, body = await post(app, pack({**good, "state": "recording"}))
-            assert (status, body["error"], body["id"]) == (400, "running", sid)
-            assert await post(app, pack(good)) == (200, {"id": sid})
+            assert (status, [(r["status"], r["error"], r["id"]) for r in body["results"]]) == (200, [("error", "running", sid)])
+            status, body = await post(app, pack(good))
+            assert (status, [(r["status"], r["id"]) for r in body["results"]]) == (200, [("imported", sid)])
             assert analyzer.asked == [sid] and (cfg.sessions_dir / sid / "meta.json").exists()
             status, body = await post(app, pack(good))
-            assert (status, body["error"], body["id"]) == (400, "exists", sid)
+            assert [r["status"] for r in body["results"]] == ["exists"] and analyzer.asked == [sid]
             assert sorted(p.name for p in cfg.sessions_dir.parent.iterdir() if p.name.startswith(".")) == []
 
         try:
@@ -551,6 +676,55 @@ def test_import_over_http():
                 os.environ.pop("OPENHOLTER_HOME")
             else:
                 os.environ["OPENHOLTER_HOME"] = old
+
+
+def test_builtin_posture_axes():
+    import numpy as np
+    from openholter import posture as P
+    cal = P.default_calibration()
+    u = np.array([[0.08, -0.04, 1.0], [0.01, 0.87, 0.49], [-0.16, -0.98, 0.06], [-0.07, 0.03, -1.0], [-0.95, 0.1, 0.2]])
+    u = u / np.linalg.norm(u, axis=1, keepdims=True)
+    cls, _ = cal.classify(u)  # a real user's calibration readings, and standing
+    assert [P.POSTURES[c] for c in cls] == ["supine", "left", "right", "prone", "upright"]
+    assert P.upside_down(u) is None  # one upright reading is not enough
+    standing = np.tile([[-0.95, 0.1, 0.2]], (30, 1))
+    assert P.upside_down(standing) is False
+    flipped = u * np.array([-1, -1, 1])  # strap worn upside down: half a turn around z
+    assert P.upside_down(standing * np.array([-1, -1, 1])) is True
+    cls, _ = P.default_calibration(True).classify(flipped)
+    assert [P.POSTURES[c] for c in cls] == ["supine", "left", "right", "prone", "upright"]
+    roll, pitch = cal.angles(u[1])
+    assert 50 < roll < 70 and abs(pitch) < 10  # the user's left side lay about 60° over
+
+
+def test_new_calibration_replaces_old():
+    import tempfile
+    from pathlib import Path
+    from openholter import posture as P
+    with tempfile.TemporaryDirectory() as tmp:
+        store = P.CalibrationStore(Path(tmp))
+        refs = {"supine": [0, 0, 1], "left": [0, 1, 0]}
+        first = store.create(refs, "live")
+        import time; time.sleep(1.1)  # ids are per second
+        second = store.create(refs, "live")
+        assert [c.id for c in store.all()] == [second.id] and first.id != second.id
+
+
+def test_recorder_section():
+    from openholter.sessions import public_meta, recorder_of
+    from openholter.storage import SessionWriter, read_meta
+    assert recorder_of({"phone": {"reconnects": 2}}) == {"kind": "ios"}
+    assert recorder_of({"recorder": "openholter-band 0.1"})["kind"] == "esp32"
+    assert recorder_of({}) == {"kind": "desktop"}
+    assert recorder_of({"recorder": {"kind": "ios", "hardware": "iPhone18,1"}})["hardware"] == "iPhone18,1"
+    with tempfile.TemporaryDirectory() as tmp:
+        w = SessionWriter(Path(tmp), {"name": "H10"}, {}, manual=True)
+        assert public_meta(w.meta)["recorder"]["kind"] == "desktop" and w.meta["recorder"]["app_version"]
+        w.flush()
+        r = SessionWriter.resume(w.dir, read_meta(w.dir))
+        ev = r.meta["events"][-1]
+        assert ev["kind"] == "resumed" and ev["id"] and ev["wall_ns"]
+        r.close("manual stop")
 
 
 if __name__ == "__main__":

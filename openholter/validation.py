@@ -7,6 +7,7 @@ PhysioNet's SHA256SUMS.txt and run:
     python -m openholter validate --incartdb /path/to/incart/files
     python -m openholter validate --svdb /path/to/mit-bih-supraventricular-arrhythmia-database-1.0.0
     python -m openholter validate --afdb /path/to/mit-bih-atrial-fibrillation-database/files
+    python -m openholter validate --nstdb /path/to/mit-bih-noise-stress-test-database-1.0.0
 
 MIT-BIH results are also given separately for the de Chazal et al. (2004) halves DS1 and
 DS2. Analysis v5 was tuned on DS1 only; DS2 and INCART are held-out test data.
@@ -406,6 +407,11 @@ DATABASES = {
     "svdb": {"title": "MIT-BIH Supraventricular Arrhythmia Database 1.0.0 (PhysioNet)", "lead": "", "paced": set()},
 }
 AFDB_TITLE = "MIT-BIH Atrial Fibrillation Database 1.0.0 (PhysioNet)"
+# NSTDB: records 118 and 119 with electrode-motion noise added from 5 min on, in alternating 2-minute
+# stretches, at six signal-to-noise ratios (24 … −6 dB). The pure noise records bw/em/ma are not used.
+NST_SNR = ("24", "18", "12", "06", "00", "_6")
+DATABASES["nstdb"] = {"title": "MIT-BIH Noise Stress Test Database 1.0.0 (PhysioNet), records 118e/119e",
+                      "lead": "", "paced": set(), "records": [f"{r}e{s}" for r in ("118", "119") for s in NST_SNR]}
 
 
 def run_af_record(db: Path, rec: str) -> Dict[str, Any]:
@@ -466,7 +472,7 @@ def validate_afdb(db: Path, out: Path) -> Dict[str, Any]:
 
 def run_all(db: Path, kind: str = "mitdb", records: Any = None, verbose: bool = True) -> List[Dict[str, Any]]:
     spec = DATABASES[kind]
-    recs = records or (db / "RECORDS").read_text().split()
+    recs = records or spec.get("records") or (db / "RECORDS").read_text().split()
     rows = []
     for rec in recs:
         row = run_record(db, rec, spec["lead"], spec["paced"])
@@ -491,6 +497,9 @@ def validate(db: Path, out: Path, kind: str = "mitdb") -> Dict[str, Any]:
         result["summary_ds1"] = summarize_results([r for r in rows if r["record"] in DS1])
         result["summary_ds2"] = summarize_results([r for r in rows if r["record"] in DS2])
         result["ds1_records"], result["ds2_records"] = DS1, DS2
+    if kind == "nstdb":
+        result["summary_by_snr"] = {("-6" if s == "_6" else s.lstrip("0") or "0"): summarize_results(
+            [r for r in rows if r["record"].endswith("e" + s)]) for s in NST_SNR}
     result["records"] = rows
     out.mkdir(parents=True, exist_ok=True)
     stem = f"{kind}-v{ANALYSIS_VERSION}"
